@@ -97,9 +97,11 @@ describe("toSighting", () => {
   });
 
   test.each<Record<string, string> | undefined>([{ shop: "clothes" }, { name: "  " }, undefined])(
-    "an element without a name gives no sighting (%j)",
+    "an element without a name still gives a sighting, with no name (%j)",
     (tags) => {
-      expect(toSighting({ type: "node", id: 1, ...(tags && { tags }) }, "goa", QL)).toBeUndefined();
+      const sighting = toSighting({ type: "node", id: 1, ...(tags && { tags }) }, "goa", QL);
+      expect(sighting).toMatchObject({ source: "osm", externalId: "node/1", placeKey: "goa" });
+      expect(sighting.name).toBeUndefined();
     },
   );
 });
@@ -128,14 +130,15 @@ describe("retryAfterMs", () => {
 });
 
 describe("OSM provider", () => {
-  test("searches the area's bbox and skips unnamed elements, counting them", async () => {
+  test("searches the area's bbox and returns every element, counting the unnamed ones", async () => {
     const { fetch, requests } = fixtureFetch();
     const { provider } = testOsm(fetch);
 
     const result = await provider.search(areaQuery, free);
 
     expect(result.unnamed).toBe(1);
-    expect(result.sightings).toHaveLength(ASSAGAO_ELEMENTS.length - 1);
+    expect(result.sightings).toHaveLength(ASSAGAO_ELEMENTS.length);
+    expect(result.sightings.filter((sighting) => sighting.name === undefined)).toHaveLength(1);
     expect(result.sightings.map((sighting) => sighting.name)).toContain("Bean Me UP");
     expect(result.sightings.every((sighting) => sighting.placeKey === "goa" && sighting.source === "osm")).toBe(true);
 

@@ -76,11 +76,10 @@ export function buildAddress(tags: Tags): string | undefined {
 const firstOf = (tags: Tags, ...keys: string[]) =>
   keys.map((key) => clean(tags[key])).find((value) => value !== undefined);
 
-/** Maps one element to a sighting, or undefined if it has no name. Nothing else is filtered. */
-export function toSighting(element: OverpassElement, placeKey: string, query: string): Sighting | undefined {
+/** Maps one element to a sighting. Nothing is filtered: an element without a name gets no `name`. */
+export function toSighting(element: OverpassElement, placeKey: string, query: string): Sighting {
   const tags = element.tags ?? {};
   const name = clean(tags.name);
-  if (name === undefined) return undefined;
 
   // Nodes have their own coordinates; ways and relations have a center from `out center`.
   const point = element.type === "node" ? { lat: element.lat, lon: element.lon } : element.center;
@@ -177,8 +176,8 @@ export function createOsmProvider(options: OsmOptions): Provider {
         const ql = overpassQuery(options.shopValues, query.area.place.bbox, options.timeoutMs);
 
         const elements = await fetchElements(ql, ctx);
-        const sightings = elements.flatMap((element) => toSighting(element, placeKey, ql) ?? []);
-        return { sightings, unnamed: elements.length - sightings.length };
+        const sightings = elements.map((element) => toSighting(element, placeKey, ql));
+        return { sightings, unnamed: sightings.filter((sighting) => sighting.name === undefined).length };
       };
       const result = queue.then(run, run);
       queue = result.catch(() => undefined);

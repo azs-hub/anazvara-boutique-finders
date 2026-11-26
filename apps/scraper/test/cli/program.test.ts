@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { UserError } from "../../src/cli/errors.js";
 import { createProgram, describeError } from "../../src/cli/program.js";
 import { ConfigError } from "@anazvara/shared";
-import { openDb, getRun } from "@anazvara/database";
+import { chainExclusions, openDb, getRun } from "@anazvara/database";
 import { ASSAGAO_ELEMENTS, fixtureFetch, testOsm } from "../providers/overpass.js";
 
 let dir: string;
@@ -48,7 +48,7 @@ describe("find (smoke)", () => {
       command: "find",
       city: "goa",
       params: { location: "goa", placeKey: "goa", new: 50, sources: "all" },
-      statsJson: { areas: 25, sightings: ASSAGAO_ELEMENTS.length - 1, newBusinesses: 0 },
+      statsJson: { areas: 25, sightings: ASSAGAO_ELEMENTS.length, newBusinesses: 0 },
     });
     expect(stored?.finishedAt).not.toBeNull();
   });
@@ -69,12 +69,29 @@ describe("other commands", () => {
 
   test("db migrate creates the database, budget reads it", async () => {
     await run("db", "migrate");
-    expect(lines).toEqual([`Created database: ${dbPath}`, "Migrations applied: 3 (up to date)"]);
+    expect(lines).toEqual([`Created database: ${dbPath}`, "Migrations applied: 4 (up to date)"]);
 
     lines = [];
     await run("budget");
     expect(lines[0]).toMatch(/^provider\s+today\s+month\s+month USD$/);
     expect(lines).toHaveLength(2 + 5);
+  });
+
+  test("db seed loads the chain terms, and a rerun updates instead of duplicating", async () => {
+    await run("db", "seed");
+    expect(lines).toEqual([
+      "Chain exclusions: 206 terms from chain-exclusions.csv (203 active; 206 new, 0 updated)",
+    ]);
+
+    lines = [];
+    await run("db", "seed");
+    expect(lines).toEqual([
+      "Chain exclusions: 206 terms from chain-exclusions.csv (203 active; 0 new, 206 updated)",
+    ]);
+
+    const db = openDb(dbPath);
+    expect(db.select().from(chainExclusions).all()).toHaveLength(206);
+    db.$client.close();
   });
 });
 

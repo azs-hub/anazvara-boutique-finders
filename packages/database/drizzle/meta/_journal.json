@@ -22,6 +22,13 @@
       "when": 1794379834583,
       "tag": "0002_sighting_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795683882466,
+      "tag": "0003_chain_exclusions",
+      "breakpoints": true
     }
   ]
 }

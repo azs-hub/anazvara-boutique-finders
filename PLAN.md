@@ -131,6 +131,8 @@ overrides       business_id + field (primary key), value (json), edited_at, note
 jobs            id, type(find|verify|qualify|export), params, status(queued|running|done|failed|cancelled,
                 default queued), progress, error, run_id, created_at, started_at, finished_at
 api_usage       provider, day, calls, cost_usd   (primary key: provider + day)
+chain_exclusions id, term, match_type(word|prefix|exact|substring), country(GLOBAL|IN|DE|FR), category,
+                parent_company, active, notes   (unique: term + country; seeded from config/chain-exclusions.csv)
 ```
 
 - **Save first, merge later:** sightings are saved with a null `business_id`, so a crash before merge doesn't lose results or repeat paid calls. Merge sets `business_id`.
@@ -181,9 +183,10 @@ Each phase is reviewed and committed before the next one starts.
 - [x] Add the evidence, overrides and jobs tables, the CRM and verification fields on `businesses`, and `runs.command` (spec v1.1; migration `0001_crm_evidence_overrides_jobs`).
 
 ### Phase 2 — High-yield sources first
-- [x] **2a Overpass provider** (`apps/scraper/src/providers/osm.ts`): `shop` values from `config/app.json` (`osm.shopValues`) in each area with a bbox (a city or region itself, a country's cities and regions) → sightings. One request at a time, one retry on 429/504 (reserved through `ctx.reserve`), unnamed elements skipped and counted. `find` saves sightings (`discover/saveSightings.ts`, first run wins) and prints per-provider counts. First Goa run: 325 sightings, 50 unnamed skipped, 1 call.
+- [x] **2a Overpass provider** (`apps/scraper/src/providers/osm.ts`): `shop` values from `config/app.json` (`osm.shopValues`) in each area with a bbox (a city or region itself, a country's cities and regions) → sightings. One request at a time, one retry on 429/504 (reserved through `ctx.reserve`), unnamed elements counted (kept since 2b-1). `find` saves sightings (`discover/saveSightings.ts`, first run wins) and prints per-provider counts. First Goa run: 325 sightings, 50 unnamed skipped, 1 call.
 - [ ] **Google Places provider**: Text Search per neighbourhood × store-type wording, field mask limited to what you need. Hard daily cap. Applies the §7.1 storage rule.
-- [ ] Matching + merge/dedupe service → `businesses`.
+- [x] **2b-1 Chain exclusion and unnamed shops** (`apps/scraper/src/resolve/`): OSM returns unnamed elements too (counted, not skipped). `chain_exclusions` table (migration `0003`), seeded from `config/chain-exclusions.csv` by `db seed` and at the start of each `find`. Matcher (`chains.ts`): `normalize`, `matchTerm`, scoped to GLOBAL + the place's country code. Merge-step filter (`filter.ts`): drops `brand:wikidata`, `brand (no wikidata)`, chain `term`, `unnamed_no_signal`; unnamed with a contact is a candidate with its name pending, proposed for review. Counts on `runs.stats_json.filter`.
+- [ ] **2b-2** Matching + merge/dedupe service → `businesses`.
 - [ ] Run Goa: **check golden-set recall now.**
 
 ### Phase 3 — Web & semantic discovery

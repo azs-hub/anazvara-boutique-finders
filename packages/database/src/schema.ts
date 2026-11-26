@@ -44,6 +44,10 @@ export const EVIDENCE_SOURCES = [
 ] as const;
 export const JOB_TYPES = ["find", "verify", "qualify", "export"] as const;
 export const JOB_STATUSES = ["queued", "running", "done", "failed", "cancelled"] as const;
+// How a chain term is compared with a normalized shop name (see resolve/chains.ts in the scraper).
+export const MATCH_TYPES = ["word", "prefix", "exact", "substring"] as const;
+// GLOBAL applies everywhere; a country code applies only to places in that country.
+export const CHAIN_COUNTRIES = ["GLOBAL", "IN", "DE", "FR"] as const;
 
 export type PhysicalStore = (typeof PHYSICAL_STORE_VALUES)[number];
 export type Confidence = (typeof CONFIDENCE_LEVELS)[number];
@@ -55,6 +59,8 @@ export type SightingSource = (typeof SIGHTING_SOURCES)[number];
 export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
 export type JobType = (typeof JOB_TYPES)[number];
 export type JobStatus = (typeof JOB_STATUSES)[number];
+export type MatchType = (typeof MATCH_TYPES)[number];
+export type ChainCountry = (typeof CHAIN_COUNTRIES)[number];
 
 type JsonObject = Record<string, unknown>;
 
@@ -284,4 +290,27 @@ export const apiUsage = sqliteTable(
     costUsd: real("cost_usd").notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.provider, table.day] })],
+);
+
+// Chains and big brands whose shops are not prospects. Seeded from config/chain-exclusions.csv
+// (seedChainExclusions); the merge step drops a sighting whose name matches an active term.
+export const chainExclusions = sqliteTable(
+  "chain_exclusions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    // Normalized like a shop name: lower case, no accents, "&" written as "and".
+    term: text("term").notNull(),
+    matchType: text("match_type", { enum: MATCH_TYPES }).notNull(),
+    country: text("country", { enum: CHAIN_COUNTRIES }).notNull(),
+    category: text("category"),
+    parentCompany: text("parent_company"),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    notes: text("notes"),
+  },
+  (table) => [
+    // The seed upserts on this pair, so a rerun updates rows instead of adding them.
+    uniqueIndex("chain_exclusions_term_country_unique").on(table.term, table.country),
+    check("chain_exclusions_match_type_check", isOneOf(table.matchType, MATCH_TYPES)),
+    check("chain_exclusions_country_check", isOneOf(table.country, CHAIN_COUNTRIES)),
+  ],
 );

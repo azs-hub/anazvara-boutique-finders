@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
 import { relative } from "node:path";
-import { finishRun, openDb, startRun, type Db } from "@anazvara/database";
+import { finishRun, listChainExclusions, openDb, seedChainExclusions, startRun, type Db } from "@anazvara/database";
 import {
+  bboxAreas,
   CONFIG_DIR,
+  countryCodeOf,
   expandPlace,
   findPlace,
   loadConfig,
@@ -19,6 +21,10 @@ import { discover, type ProviderStats } from "../discover/discover.js";
 import { BudgetGuard } from "../providers/budget.js";
 import { buildProviders, PROVIDER_FACTORIES, type Env, type ProviderFactories } from "../providers/registry.js";
 import type { Sighting } from "../providers/types.js";
+import { CHAIN_CSV, loadChainExclusions, type ChainCsvRow } from "../resolve/chainCsv.js";
+import { applicableTerms } from "../resolve/chains.js";
+import { DROP_REASONS } from "../resolve/filter.js";
+import { filterSightings, type FilterSummary } from "../resolve/filterSightings.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
 
@@ -166,8 +172,29 @@ export function discoveryRows(stats: readonly ProviderStats[]): Row[] {
   ]);
 }
 
+/** Up to `size` named sightings. Unnamed ones are counted in the table, not sampled. */
 export function sampleRows(sightings: readonly Sighting[], size = SAMPLE_SIZE): Row[] {
-  return sightings.slice(0, size).map((sighting) => [sighting.name ?? "-", sighting.address ?? "-"]);
+  return sightings
+    .filter((sighting) => sighting.name !== undefined)
+    .slice(0, size)
+    .map((sighting) => [sighting.name ?? "-", sighting.address ?? "-"]);
+}
+
+/** One row per drop reason, then the candidates. */
+export function filterRows(summary: FilterSummary): Row[] {
+  return [
+    ...DROP_REASONS.map((reason): Row => [`dropped: ${reason}`, String(summary.dropped[reason])]),
+    [`candidates (${summary.namePending} unnamed, for review)`, String(summary.candidates)],
+  ];
+}
+
+/** The terms that dropped sightings, most first, and the names dropped for a bare brand tag. */
+export function filterDetails(summary: FilterSummary): string[] {
+  const lines: string[] = [];
+  const terms = Object.entries(summary.byTerm).sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
+  if (terms.length > 0) lines.push(`  by term: ${terms.map(([term, n]) => `${term} ${n}`).join(", ")}`);
+  if (summary.bareBrandNames.length > 0) lines.push(`  brand without wikidata: ${summary.bareBrandNames.join(", ")}`);
+  return lines;
 }
 
 export async function runFind(ctx: CliContext, options: FindOptions): Promise<void> {
@@ -177,6 +204,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
   const config = loadConfig(ctx.configDir);
   const place = resolvePlace(config.places, options.location);
   const areas = expandPlace(config.places, place);
+  const chainRows = loadChainExclusions(ctx.configDir);
 
   await withDbAsync(ctx, async (db) => {
     const run = startRun(db, {
@@ -189,9 +217,10 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     ctx.out(`Searchable areas: ${describeAreas(areas)}`);
     ctx.out(`Target: ${target} new boutiques`);
     ctx.out(
-      "Note: --new is not enforced yet. Sightings are merged into businesses from Phase 2b, " +
+      "Note: --new is not enforced yet. Sightings are merged into businesses from Phase 2b-2, " +
         "so this run collects everything the providers return.",
     );
+    ctx.out(seedChains(db, chainRows));
 
     const { providers, skipped } = buildProviders(config, ctx.env, db, ctx.factories ?? PROVIDER_FACTORIES, only);
     ctx.out(`Active providers: ${providers.map((provider) => provider.name).join(", ") || "none"}`);
@@ -203,7 +232,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       ctx.out("");
       printTable(
         ctx,
-        ["provider", "queries", "calls", "found", "new", "already seen", "unnamed skipped", "status"],
+        ["provider", "queries", "calls", "found", "new", "already seen", "unnamed", "status"],
         discoveryRows(stats),
       );
       for (const stat of stats) {
@@ -213,11 +242,25 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       }
     }
 
-    if (inserted.length > 0) {
+    const namedCount = inserted.filter((sighting) => sighting.name !== undefined).length;
+    if (namedCount > 0) {
       ctx.out("");
-      ctx.out(`New sightings (${Math.min(SAMPLE_SIZE, inserted.length)} of ${inserted.length}):`);
+      ctx.out(`New named sightings (${Math.min(SAMPLE_SIZE, namedCount)} of ${namedCount}):`);
       printTable(ctx, ["name", "address"], sampleRows(inserted));
     }
+
+    // Merge step, part 1: which unmerged sightings of this place may become prospects.
+    const countryCode = countryCodeOf(config.markets, place);
+    const terms = applicableTerms(listChainExclusions(db), countryCode);
+    const placeKeys = [...new Set(bboxAreas(config.places, place).map((area) => area.place.key))];
+    const { summary } = filterSightings(db, placeKeys, terms);
+    ctx.out("");
+    ctx.out(
+      `Merge step: ${summary.sightings} unmerged sightings, ` +
+        `${terms.length} active chain terms (GLOBAL${countryCode ? ` + ${countryCode}` : ""})`,
+    );
+    printTable(ctx, ["outcome", "sightings"], filterRows(summary));
+    for (const line of filterDetails(summary)) ctx.out(line);
 
     const total = (pick: (stat: ProviderStats) => number) => stats.reduce((sum, stat) => sum + pick(stat), 0);
     const found = total((stat) => stat.found);
@@ -230,6 +273,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       newSightings: inserted.length,
       alreadySeen,
       unnamed: total((stat) => stat.unnamed),
+      filter: summary,
       newBusinesses: 0,
     });
     ctx.out("");
@@ -273,4 +317,16 @@ export function runMigrate(ctx: CliContext): void {
     ctx.out(`${existed ? "Database" : "Created database"}: ${path}`);
     ctx.out(`Migrations applied: ${count} (up to date)`);
   });
+}
+
+/** Upserts the rows of config/chain-exclusions.csv into chain_exclusions and returns the line to print. */
+export function seedChains(db: Db, terms: ChainCsvRow[]): string {
+  const { inserted, updated } = seedChainExclusions(db, terms);
+  const active = terms.filter((term) => term.active).length;
+  return `Chain exclusions: ${terms.length} terms from ${CHAIN_CSV} (${active} active; ${inserted} new, ${updated} updated)`;
+}
+
+export function runSeed(ctx: CliContext): void {
+  const terms = loadChainExclusions(ctx.configDir);
+  withDb(ctx, (db) => ctx.out(seedChains(db, terms)));
 }

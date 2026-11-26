@@ -73,17 +73,26 @@ const queryFamilySchema = z.strictObject({
   terms: z.array(label).min(1),
 });
 
-export const marketSchema = z.strictObject({
-  key: slug,
-  name: label,
-  countries: uniqueStrings(label).min(1),
-  currency,
-  signals: uniqueStrings(snakeCase).min(1),
-  // Language code → family name → terms. A location is appended to each term.
-  queryVocabulary: z
-    .record(language, z.record(snakeCase, queryFamilySchema))
-    .refine((vocabulary) => Object.keys(vocabulary).length > 0, "needs at least one language"),
-});
+export const marketSchema = z
+  .strictObject({
+    key: slug,
+    name: label,
+    countries: uniqueStrings(label).min(1),
+    // Country name (as in places.json) → ISO 3166-1 alpha-2 code, e.g. "India" → "IN".
+    // Chain exclusion terms are scoped by this code.
+    countryCodes: z.record(label, z.string().regex(/^[A-Z]{2}$/, "must be a two-letter country code")),
+    currency,
+    signals: uniqueStrings(snakeCase).min(1),
+    // Language code → family name → terms. A location is appended to each term.
+    queryVocabulary: z
+      .record(language, z.record(snakeCase, queryFamilySchema))
+      .refine((vocabulary) => Object.keys(vocabulary).length > 0, "needs at least one language"),
+  })
+  .refine(
+    ({ countries, countryCodes }) =>
+      countries.length === Object.keys(countryCodes).length && countries.every((country) => country in countryCodes),
+    { message: "countryCodes must have exactly one code per entry in countries", path: ["countryCodes"] },
+  );
 
 export const marketsFileSchema = z
   .strictObject({ markets: z.array(marketSchema).min(1) })

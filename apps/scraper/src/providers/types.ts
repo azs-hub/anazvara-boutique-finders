@@ -54,7 +54,7 @@ export interface ProviderContext {
 
 export interface SearchResult {
   sightings: Sighting[];
-  /** Results the provider dropped because they have no name. */
+  /** How many of `sightings` have no name. They are returned, not dropped. */
   unnamed: number;
 }
 

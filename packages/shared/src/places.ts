@@ -1,4 +1,4 @@
-import { normalizePlaceName, type Place, type PlaceType } from "./schema.js";
+import { normalizePlaceName, type Market, type Place, type PlaceType } from "./schema.js";
 
 export interface SearchArea {
   name: string;
@@ -46,4 +46,9 @@ export function bboxAreas(places: readonly Place[], place: Place): SearchArea[] 
 
 function childPlaces(places: readonly Place[], country: Place): Place[] {
   return places.filter((other) => other.type !== "country" && other.country === country.country);
+}
+
+/** The ISO country code of a place, from the market that covers its country. */
+export function countryCodeOf(markets: readonly Market[], place: Place): string | undefined {
+  return markets.find((market) => market.countries.includes(place.country))?.countryCodes[place.country];
 }

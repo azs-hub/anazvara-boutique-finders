@@ -1,3 +1,4 @@
+export * from "./chainExclusions.js";
 export * from "./client.js";
 export * from "./evidence.js";
 export * from "./overrides.js";

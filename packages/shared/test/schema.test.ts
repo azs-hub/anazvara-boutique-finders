@@ -61,6 +61,7 @@ describe("marketsFileSchema", () => {
     key: "france",
     name: "France",
     countries: ["France"],
+    countryCodes: { France: "FR" },
     currency: "EUR",
     signals: ["boho"],
     queryVocabulary: { fr: { retail: { sampled: false, terms: ["boutique multimarques"] } } },
@@ -68,6 +69,14 @@ describe("marketsFileSchema", () => {
 
   test("accepts a second market with its own language", () => {
     expect(marketsFileSchema.safeParse({ markets: [market] }).success).toBe(true);
+  });
+
+  test("needs one two-letter country code per country", () => {
+    const parse = (countryCodes: Record<string, string>) =>
+      marketsFileSchema.safeParse({ markets: [{ ...market, countryCodes }] }).success;
+    expect(parse({})).toBe(false);
+    expect(parse({ France: "FRA" })).toBe(false);
+    expect(parse({ France: "FR", Monaco: "MC" })).toBe(false);
   });
 
   test("rejects duplicate market keys and duplicate signals", () => {

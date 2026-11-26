@@ -1,0 +1,207 @@
+Term,Match type,Country,Category,Parent company,Active,Notes
+westside,word,IN,Department store,Trent (Tata),true,
+zudio,word,IN,Value fashion,Trent (Tata),true,
+utsa,word,IN,Ethnic wear chain,Trent (Tata),true,
+reliance trends,word,IN,Multi-brand fashion,Reliance Retail,true,
+trends,exact,IN,Multi-brand fashion,Reliance Retail,true,"Stores are often just named Trends; exact match only, review hits"
+pantaloons,word,IN,Department store,Aditya Birla Fashion and Retail,true,
+allen solly,word,IN,Menswear,Aditya Birla Fashion and Retail,true,
+van heusen,word,IN,Menswear,Aditya Birla Fashion and Retail,true,
+louis philippe,word,IN,Menswear,Aditya Birla Fashion and Retail,true,
+peter england,word,IN,Menswear,Aditya Birla Fashion and Retail,true,
+linen club,word,IN,Menswear,Aditya Birla Fashion and Retail,true,Added from your query
+w,exact,IN,Ethnic wear chain,TCNS Clothing (ABFRL),true,Exact match only
+w for woman,word,IN,Ethnic wear chain,TCNS Clothing (ABFRL),true,
+aurelia,exact,IN,Ethnic wear chain,TCNS Clothing (ABFRL),true,
+shoppers stop,word,IN,Department store,Shoppers Stop,true,
+lifestyle,prefix,IN,Department store,Landmark Group,true,"Prefix only, so independents like 'Coastal Lifestyle Boutique' are kept"
+max,exact,IN,Value fashion,Landmark Group,true,Exact match only
+max fashion,word,IN,Value fashion,Landmark Group,true,
+brand factory,word,IN,Off-price,,true,
+fbb,exact,IN,Multi-brand fashion,Future Group,true,
+big bazaar,word,IN,Hypermarket,Future Group,true,
+v mart,word,IN,Value fashion,,true,
+vishal mega mart,word,IN,Hypermarket,,true,
+grab for less,word,IN,Off-price,,true,Added from your query
+go colors,word,IN,Womenswear basics,Go Fashion (India),true,Added from your query
+fabindia,word,IN,Ethnic wear chain,,true,
+fab india,word,IN,Ethnic wear chain,,true,Spelling variant
+biba,word,IN,Ethnic wear chain,Biba Apparels,true,
+global desi,word,IN,Ethnic wear chain,,true,
+libas,word,IN,Ethnic wear chain,,true,
+soch,word,IN,Ethnic wear chain,,true,
+manyavar,word,IN,Ethnic wear chain,Vedant Fashions,true,
+mohey,word,IN,Ethnic wear chain,Vedant Fashions,true,
+ritu kumar,word,IN,Designer chain,,true,Designer label with its own stores; untick Active if you want to approach them
+nalli,word,IN,Regional chain,,true,South Indian silk chain
+pothys,word,IN,Regional chain,,true,
+chennai silks,word,IN,Regional chain,,true,
+kalyan silks,word,IN,Regional chain,,true,
+raymond,word,IN,Menswear,Raymond,true,
+park avenue,word,IN,Menswear,Raymond,true,
+colorplus,word,IN,Menswear,Raymond,true,
+parx,word,IN,Menswear,Raymond,true,
+blackberrys,word,IN,Menswear,,true,
+indian terrain,word,IN,Menswear,,true,
+monte carlo,word,IN,Menswear,,true,
+cantabil,word,IN,Menswear,,true,
+numero uno,word,IN,Denim,,true,
+spykar,word,IN,Denim,,true,
+flying machine,word,IN,Denim,Arvind Fashions,true,
+mufti,word,IN,Menswear,Kewal Kiran Clothing,true,
+killer,word,IN,Denim,Kewal Kiran Clothing,true,"Common English word, review hits"
+lawman,word,IN,Menswear,Kewal Kiran Clothing,true,
+being human,word,IN,Menswear,,true,
+duke,word,IN,Menswear,,false,"Common word, off by default"
+arrow,exact,IN,Menswear,Arvind Fashions,true,Exact match only
+us polo,word,IN,Menswear,Arvind Fashions,true,US Polo Assn. licensee in India
+u s polo,word,IN,Menswear,Arvind Fashions,true,Spelling variant (U.S. Polo)
+jockey,word,IN,Innerwear,Page Industries (India licensee),true,
+zivame,word,IN,Innerwear,,true,
+clovia,word,IN,Innerwear,,true,
+woodland,word,IN,Footwear and outdoor,,true,
+bata,word,IN,Footwear,Bata India,true,
+nike,word,GLOBAL,Sportswear,,true,
+adidas,word,GLOBAL,Sportswear,,true,
+puma,word,GLOBAL,Sportswear,,true,
+reebok,word,GLOBAL,Sportswear,Authentic Brands Group,true,
+under armour,word,GLOBAL,Sportswear,,true,
+new balance,word,GLOBAL,Sportswear,,true,
+skechers,word,GLOBAL,Sportswear,,true,
+fila,word,GLOBAL,Sportswear,,true,
+asics,word,GLOBAL,Sportswear,,true,
+converse,word,GLOBAL,Sportswear,Nike,true,
+vans,word,GLOBAL,Sportswear,VF Corporation,true,
+crocs,word,GLOBAL,Footwear,,true,
+the north face,word,GLOBAL,Sportswear,VF Corporation,true,
+columbia,word,GLOBAL,Sportswear,,true,"Common word, review hits"
+lululemon,word,GLOBAL,Sportswear,,true,
+decathlon,word,GLOBAL,Sportswear,Mulliez family group,true,
+intersport,word,GLOBAL,Sportswear,,true,
+umbro,word,GLOBAL,Sportswear,,true,
+zara,word,GLOBAL,Fast fashion,Inditex,true,
+bershka,word,GLOBAL,Fast fashion,Inditex,true,
+pull and bear,word,GLOBAL,Fast fashion,Inditex,true,
+stradivarius,word,GLOBAL,Fast fashion,Inditex,true,
+massimo dutti,word,GLOBAL,High street,Inditex,true,
+oysho,word,GLOBAL,Innerwear,Inditex,true,
+h and m,word,GLOBAL,Fast fashion,H&M Group,true,Normalized form of H&M
+cos,exact,GLOBAL,High street,H&M Group,true,Exact match only
+and other stories,word,GLOBAL,High street,H&M Group,true,Normalized form of & Other Stories
+arket,word,GLOBAL,High street,H&M Group,true,
+monki,word,GLOBAL,Fast fashion,H&M Group,true,
+weekday,word,GLOBAL,Fast fashion,H&M Group,true,
+mango,word,GLOBAL,Fast fashion,,false,"Also an ordinary word (Mango Tree etc.), off by default; enable if the chain shows up"
+uniqlo,word,GLOBAL,Fast fashion,Fast Retailing,true,
+muji,word,GLOBAL,Lifestyle,,true,
+primark,word,GLOBAL,Value fashion,Associated British Foods,true,
+next,exact,GLOBAL,High street,Next plc,true,"Exact match only, review hits"
+river island,word,GLOBAL,High street,,true,
+topshop,word,GLOBAL,High street,,true,
+topman,word,GLOBAL,High street,,true,
+new look,word,GLOBAL,High street,,true,
+marks and spencer,word,GLOBAL,Department store,,true,Normalized form of Marks & Spencer
+m and s,word,GLOBAL,Department store,,true,Normalized form of M&S
+american eagle,word,GLOBAL,High street,,true,
+abercrombie and fitch,word,GLOBAL,High street,,true,
+hollister,word,GLOBAL,High street,,true,
+aeropostale,word,GLOBAL,High street,,true,Added from your query
+forever 21,word,GLOBAL,Fast fashion,,true,Added from your query
+urban outfitters,word,GLOBAL,High street,,true,
+anthropologie,word,GLOBAL,High street,,true,
+free people,word,GLOBAL,High street,,true,
+j crew,word,GLOBAL,High street,,true,
+gap,word,GLOBAL,High street,Gap Inc.,true,"Common word, review hits"
+old navy,word,GLOBAL,High street,Gap Inc.,true,
+banana republic,word,GLOBAL,High street,Gap Inc.,true,
+desigual,word,GLOBAL,High street,,true,
+esprit,word,GLOBAL,High street,,true,
+benetton,word,GLOBAL,High street,,true,Covers United Colors of Benetton
+ucb,exact,GLOBAL,High street,,true,Exact match only
+celio,word,GLOBAL,Menswear,,true,
+mothercare,word,GLOBAL,Kids,,true,
+pepe jeans,word,GLOBAL,Denim,,true,
+jack and jones,word,GLOBAL,Menswear,Bestseller,true,Normalized form of Jack & Jones
+vero moda,word,GLOBAL,High street,Bestseller,true,
+only,exact,GLOBAL,High street,Bestseller,true,"Exact match only, review hits"
+levis,word,GLOBAL,Denim,,true,Normalized form of Levi's
+levi strauss,word,GLOBAL,Denim,,true,
+lee,exact,GLOBAL,Denim,Kontoor Brands,true,"Whole word only: Lee Cooper matches, Leela does not"
+wrangler,word,GLOBAL,Denim,Kontoor Brands,true,
+diesel,word,GLOBAL,Denim,,true,
+guess,word,GLOBAL,High street,,true,"Common word, review hits"
+tommy hilfiger,word,GLOBAL,High street,PVH,true,
+calvin klein,word,GLOBAL,High street,PVH,true,
+ralph lauren,word,GLOBAL,High street,,true,
+lacoste,word,GLOBAL,High street,,true,
+superdry,word,GLOBAL,High street,,true,
+hugo boss,word,GLOBAL,High street,,true,
+fred perry,word,GLOBAL,High street,,true,
+gant,word,GLOBAL,High street,,true,
+scotch and soda,word,GLOBAL,High street,,true,
+g star,word,GLOBAL,Denim,,true,Normalized form of G-Star
+lee cooper,word,GLOBAL,Denim,,true,
+tk maxx,word,GLOBAL,Off-price,TJX,true,
+gucci,word,GLOBAL,Luxury,,true,
+prada,word,GLOBAL,Luxury,,true,
+louis vuitton,word,GLOBAL,Luxury,,true,
+chanel,word,GLOBAL,Luxury,,true,
+dior,word,GLOBAL,Luxury,,true,
+hermes,word,GLOBAL,Luxury,,true,
+burberry,word,GLOBAL,Luxury,,true,
+versace,word,GLOBAL,Luxury,,true,
+armani,word,GLOBAL,Luxury,,true,
+dolce and gabbana,word,GLOBAL,Luxury,,true,
+valentino,word,GLOBAL,Luxury,,true,
+balenciaga,word,GLOBAL,Luxury,,true,
+fendi,word,GLOBAL,Luxury,,true,
+givenchy,word,GLOBAL,Luxury,,true,
+michael kors,word,GLOBAL,Luxury,,true,
+saint laurent,word,GLOBAL,Luxury,,true,
+c and a,word,DE,Fast fashion,,true,Normalized form of C&A
+peek and cloppenburg,word,DE,Department store,,true,Normalized form of Peek & Cloppenburg
+new yorker,word,DE,Fast fashion,,true,
+tom tailor,word,DE,High street,,true,
+s oliver,word,DE,High street,,true,Normalized form of s.Oliver
+marc o polo,word,DE,High street,,true,
+gerry weber,word,DE,High street,,true,
+orsay,word,DE,High street,,true,
+bonprix,word,DE,Fast fashion,Otto Group,true,
+takko,word,DE,Value fashion,,true,
+kik,word,DE,Value fashion,,true,
+jack wolfskin,word,DE,Outdoor,,true,
+adler,word,DE,High street,,false,"Ordinary German word, off by default"
+street one,word,DE,High street,,true,
+cecil,word,DE,High street,,true,"Also a first name, review hits"
+hallhuber,word,DE,High street,,true,
+ernstings family,word,DE,Value fashion,,true,Normalized form of Ernsting's family
+deichmann,word,DE,Footwear,,true,
+karstadt,word,DE,Department store,,true,
+galeria,exact,DE,Department store,,true,Exact match only
+breuninger,word,DE,Department store,,true,
+ulla popken,word,DE,Plus size,,true,
+kiabi,word,FR,Fast fashion,Mulliez family group,true,
+promod,word,FR,High street,,true,
+camaieu,word,FR,High street,,true,
+jules,word,FR,Menswear,Mulliez family group,true,"Also a first name, review hits"
+brice,word,FR,Menswear,Mulliez family group,true,"Also a first name, review hits"
+la halle,word,FR,Value fashion,,true,
+etam,word,FR,Innerwear,Etam Group,true,
+undiz,word,FR,Innerwear,Etam Group,true,
+okaidi,word,FR,Kids,,true,
+jennyfer,word,FR,Fast fashion,,true,
+pimkie,word,FR,Fast fashion,Mulliez family group,true,
+sandro,word,FR,High street,SMCP,true,
+maje,word,FR,High street,SMCP,true,
+zadig and voltaire,word,FR,High street,,true,Normalized form of Zadig & Voltaire
+comptoir des cotonniers,word,FR,High street,,true,
+galeries lafayette,word,FR,Department store,,true,
+printemps,word,FR,Department store,,true,
+monoprix,word,FR,Department store,,true,
+gemo,word,FR,Value fashion,,true,
+naf naf,word,FR,High street,,true,
+cache cache,word,FR,Fast fashion,Beaumanoir,true,
+bonobo,word,FR,High street,Beaumanoir,true,
+armand thiery,word,FR,Menswear,,true,
+jacadi,word,FR,Kids,,true,
+du pareil au meme,word,FR,Kids,,true,

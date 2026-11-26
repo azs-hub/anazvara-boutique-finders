@@ -7,6 +7,7 @@ import {
   runFind,
   runMigrate,
   runPlaces,
+  runSeed,
   type CliContext,
   type FindOptions,
 } from "./commands.js";
@@ -43,12 +44,13 @@ export function createProgram(ctx: CliContext): Command {
     .description("Show API usage against daily and monthly limits")
     .action(() => runBudget(ctx));
 
-  program
-    .command("db")
-    .description("Database commands")
-    .command("migrate")
+  const db = program.command("db").description("Database commands");
+  db.command("migrate")
     .description("Create the database and apply migrations")
     .action(() => runMigrate(ctx));
+  db.command("seed")
+    .description("Load config/chain-exclusions.csv into the chain_exclusions table (safe to rerun)")
+    .action(() => runSeed(ctx));
 
   return program;
 }

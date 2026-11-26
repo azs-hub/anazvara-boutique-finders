@@ -35,6 +35,7 @@ describe("openDb", () => {
     expect(tables.map((table) => table.name).sort()).toEqual([
       "api_usage",
       "businesses",
+      "chain_exclusions",
       "evidence",
       "jobs",
       "overrides",

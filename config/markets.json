@@ -6,6 +6,9 @@
       "countries": [
         "India"
       ],
+      "countryCodes": {
+        "India": "IN"
+      },
       "currency": "INR",
       "signals": [
         "women_fashion",

@@ -1,0 +1,5 @@
+Term,Match type,Country,Category,Parent company,Active,Notes
+westside,word,IN,Department store,Trent (Tata),true,
+Lifestyle,Prefix,in,Department store,Landmark Group,TRUE,"Prefix only, so 'Coastal Lifestyle Boutique' is kept"
+mango,word,GLOBAL,Fast fashion,,false,"Also an ordinary word, ""Mango Tree"" etc."
+kiabi,word,FR,Value fashion,,true,

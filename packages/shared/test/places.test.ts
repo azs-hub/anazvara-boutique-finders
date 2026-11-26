@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { loadConfig } from "../src/load.js";
-import { bboxAreas, expandPlace, findPlace } from "../src/places.js";
+import { bboxAreas, countryCodeOf, expandPlace, findPlace } from "../src/places.js";
 import type { Place } from "../src/schema.js";
 
-const { places } = loadConfig();
+const { places, markets } = loadConfig();
 
 function get(query: string): Place {
   const place = findPlace(places, query);
@@ -107,5 +107,12 @@ describe("bboxAreas", () => {
     const country: Place = { ...get("india"), country: "Nowhere" };
 
     expect(bboxAreas(places, country)).toEqual([{ name: "India", type: "country", place: country }]);
+  });
+});
+
+describe("countryCodeOf", () => {
+  test("gives the code of the market that covers the place's country", () => {
+    expect(countryCodeOf(markets, get("goa"))).toBe("IN");
+    expect(countryCodeOf(markets, { ...get("goa"), country: "Atlantis" })).toBeUndefined();
   });
 });

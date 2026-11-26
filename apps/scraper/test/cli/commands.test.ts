@@ -8,6 +8,8 @@ import {
   budgetRows,
   databasePath,
   discoveryRows,
+  filterDetails,
+  filterRows,
   sampleRows,
   describeAreas,
   parseNewCount,
@@ -184,7 +186,8 @@ describe("input errors", () => {
 
 describe("find", () => {
   const osmFrom = (fetchFn: typeof fetch): ProviderFactories => ({ osm: () => testOsm(fetchFn).provider });
-  const named = ASSAGAO_ELEMENTS.length - 1;
+  const all = ASSAGAO_ELEMENTS.length;
+  const named = all - 1;
   const row = (provider: string) => lines.find((line) => line.startsWith(`${provider} `));
 
   test("saves sightings, then reports them as already seen on a second run", async () => {
@@ -195,30 +198,57 @@ describe("find", () => {
 
     expect(requests).toHaveLength(1);
     expect(lines).toContain("Active providers: osm");
-    expect(row("osm")?.split(/\s{2,}/)).toEqual(["osm", "1/1", "1", String(named), String(named), "0", "1", "ok"]);
-    expect(lines).toContain(`New sightings (${named} of ${named}):`);
+    expect(row("osm")?.split(/\s{2,}/)).toEqual(["osm", "1/1", "1", String(all), String(all), "0", "1", "ok"]);
+    expect(lines).toContain(`New named sightings (${named} of ${named}):`);
     expect(lines.some((line) => line.startsWith("No Nasties ") && line.includes("Mapusa-Assagao-Anjuna Road"))).toBe(true);
     expect(lines.some((line) => line.startsWith("Note: --new is not enforced yet."))).toBe(true);
-    expect(lines.at(-1)).toBe(`Run #1 finished: ${named} sightings, ${named} new, 0 already seen.`);
+    expect(lines).toContain("Chain exclusions: 206 terms from chain-exclusions.csv (203 active; 206 new, 0 updated)");
+    // The fixture: No Nasties has a bare brand tag, one element has no name and no contact.
+    expect(lines).toContain(`Merge step: ${all} unmerged sightings, 157 active chain terms (GLOBAL + IN)`);
+    const outcome = (label: string) => lines.find((line) => line.startsWith(label))?.split(/\s{2,}/)[1];
+    expect(outcome("dropped: brand:wikidata")).toBe("0");
+    expect(outcome("dropped: brand (no wikidata)")).toBe("1");
+    expect(outcome("dropped: term")).toBe("0");
+    expect(outcome("dropped: unnamed_no_signal")).toBe("1");
+    expect(outcome("candidates (0 unnamed, for review)")).toBe(String(all - 2));
+    expect(lines).toContain("  brand without wikidata: No Nasties");
+    expect(lines.at(-1)).toBe(`Run #1 finished: ${all} sightings, ${all} new, 0 already seen.`);
 
     lines = [];
     await runFind(ctx, { location: "goa", new: "50", sources: "osm" });
 
-    expect(row("osm")?.split(/\s{2,}/)).toEqual(["osm", "1/1", "1", String(named), "0", String(named), "1", "ok"]);
-    expect(lines.some((line) => line.startsWith("New sightings"))).toBe(false);
-    expect(lines.at(-1)).toBe(`Run #2 finished: ${named} sightings, 0 new, ${named} already seen.`);
+    expect(row("osm")?.split(/\s{2,}/)).toEqual(["osm", "1/1", "1", String(all), "0", String(all), "1", "ok"]);
+    expect(lines.some((line) => line.startsWith("New named sightings"))).toBe(false);
+    expect(lines.at(-1)).toBe(`Run #2 finished: ${all} sightings, 0 new, ${all} already seen.`);
 
     const db = openDb(join(dir, "test.db"));
-    expect(db.select().from(sightings).all()).toHaveLength(named);
+    expect(db.select().from(sightings).all()).toHaveLength(all);
     expect(getRun(db, 2)?.statsJson).toMatchObject({
-      sightings: named,
+      sightings: all,
       newSightings: 0,
-      alreadySeen: named,
+      alreadySeen: all,
       unnamed: 1,
-      providers: [{ provider: "osm", queries: 1, calls: 1, found: named, inserted: 0, alreadySeen: named, unnamed: 1 }],
+      providers: [{ provider: "osm", queries: 1, calls: 1, found: all, inserted: 0, alreadySeen: all, unnamed: 1 }],
+      filter: {
+        sightings: all,
+        dropped: { "brand:wikidata": 0, "brand (no wikidata)": 1, term: 0, unnamed_no_signal: 1 },
+        bareBrandNames: ["No Nasties"],
+        candidates: all - 2,
+        namePending: 0,
+      },
     });
     expect(new BudgetGuard(db, app.providers).usage("osm").dailyCalls).toBe(2);
     db.$client.close();
+  });
+
+  test("an invalid chain-exclusions.csv stops find before a run is recorded", async () => {
+    const configDir = join(dir, "config");
+    cpSync(CONFIG_DIR, configDir, { recursive: true });
+    writeFileSync(join(configDir, "chain-exclusions.csv"), "Term,Match type,Country,Category,Parent company,Active,Notes\nzara,word,GLOBAL,,,maybe,\n");
+    const ctx = context({ configDir, factories: { osm: () => fakeProvider("osm", { supports: ["area"] }) } });
+
+    await expect(runFind(ctx, { location: "goa", new: "50", sources: "osm" })).rejects.toThrow(/line 2: active/);
+    expect(existsSync(join(dir, "test.db"))).toBe(false);
   });
 
   test("a failing provider is printed and the run still finishes", async () => {
@@ -248,6 +278,35 @@ describe("find", () => {
   });
 });
 
+describe("filterRows and filterDetails", () => {
+  const summary = {
+    sightings: 9,
+    dropped: { "brand:wikidata": 3, "brand (no wikidata)": 1, term: 3, unnamed_no_signal: 1 },
+    byTerm: { "zudio (word)": 1, "westside (word)": 2 },
+    bareBrandNames: ["Leo Mell Fashion"],
+    candidates: 1,
+    namePending: 1,
+  };
+
+  test("one row per drop reason, then candidates", () => {
+    expect(filterRows(summary)).toEqual([
+      ["dropped: brand:wikidata", "3"],
+      ["dropped: brand (no wikidata)", "1"],
+      ["dropped: term", "3"],
+      ["dropped: unnamed_no_signal", "1"],
+      ["candidates (1 unnamed, for review)", "1"],
+    ]);
+  });
+
+  test("terms most first, then the bare-brand names", () => {
+    expect(filterDetails(summary)).toEqual([
+      "  by term: westside (word) 2, zudio (word) 1",
+      "  brand without wikidata: Leo Mell Fashion",
+    ]);
+    expect(filterDetails({ ...summary, byTerm: {}, bareBrandNames: [] })).toEqual([]);
+  });
+});
+
 describe("discoveryRows and sampleRows", () => {
   test("format provider counts and status", () => {
     const base = { queries: 2, queriesDone: 1, calls: 2, found: 5, inserted: 3, alreadySeen: 2, unnamed: 1 };
@@ -256,11 +315,12 @@ describe("discoveryRows and sampleRows", () => {
     ]);
   });
 
-  test("sample shows name and address, at most the sample size", () => {
+  test("sample shows name and address of named sightings only, at most the sample size", () => {
     const sighting = { source: "osm" as const, externalId: "node/1", placeKey: "goa" };
-    expect(sampleRows([{ ...sighting, name: "Rang" }, sighting, sighting], 2)).toEqual([
+    const named = (name: string) => ({ ...sighting, name });
+    expect(sampleRows([named("Rang"), sighting, named("Sosa"), named("Alchemy")], 2)).toEqual([
       ["Rang", "-"],
-      ["-", "-"],
+      ["Sosa", "-"],
     ]);
   });
 });
