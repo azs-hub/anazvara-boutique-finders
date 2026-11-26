@@ -79,7 +79,8 @@ lululemon,word,GLOBAL,Sportswear,,true,
 decathlon,word,GLOBAL,Sportswear,Mulliez family group,true,
 intersport,word,GLOBAL,Sportswear,,true,
 umbro,word,GLOBAL,Sportswear,,true,
-zara,word,GLOBAL,Fast fashion,Inditex,true,
+zara,exact,GLOBAL,Fast fashion,Inditex,true,"Exact only, so local shops like 'Zara - House of Treasure' are kept"
+zara home,word,GLOBAL,Home and fashion,Inditex,true,
 bershka,word,GLOBAL,Fast fashion,Inditex,true,
 pull and bear,word,GLOBAL,Fast fashion,Inditex,true,
 stradivarius,word,GLOBAL,Fast fashion,Inditex,true,
@@ -101,6 +102,7 @@ topshop,word,GLOBAL,High street,,true,
 topman,word,GLOBAL,High street,,true,
 new look,word,GLOBAL,High street,,true,
 marks and spencer,word,GLOBAL,Department store,,true,Normalized form of Marks & Spencer
+mark and spencer,word,GLOBAL,Department store,,true,"Common misspelling, e.g. Mark & Spencer's"
 m and s,word,GLOBAL,Department store,,true,Normalized form of M&S
 american eagle,word,GLOBAL,High street,,true,
 abercrombie and fitch,word,GLOBAL,High street,,true,
@@ -126,7 +128,7 @@ vero moda,word,GLOBAL,High street,Bestseller,true,
 only,exact,GLOBAL,High street,Bestseller,true,"Exact match only, review hits"
 levis,word,GLOBAL,Denim,,true,Normalized form of Levi's
 levi strauss,word,GLOBAL,Denim,,true,
-lee,exact,GLOBAL,Denim,Kontoor Brands,true,"Whole word only: Lee Cooper matches, Leela does not"
+lee,exact,GLOBAL,Denim,Kontoor Brands,true,Exact: only a shop named exactly Lee. Lee Cooper has its own term.
 wrangler,word,GLOBAL,Denim,Kontoor Brands,true,
 diesel,word,GLOBAL,Denim,,true,
 guess,word,GLOBAL,High street,,true,"Common word, review hits"

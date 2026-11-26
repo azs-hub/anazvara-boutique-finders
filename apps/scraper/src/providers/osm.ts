@@ -34,8 +34,9 @@ const responseSchema = z.object({ elements: z.array(elementSchema), remark: z.st
 export type OverpassElement = z.infer<typeof elementSchema>;
 type Tags = z.infer<typeof tagsSchema>;
 
-// Statuses Overpass uses when it is busy: too many requests from us, or a gateway timeout.
-const RETRY_STATUSES = new Set([429, 504]);
+// Statuses Overpass uses when it is busy: too many requests from us, a full queue behind the
+// gateway (502, "at capacity"), the service unavailable, or a gateway timeout.
+export const RETRY_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504]);
 
 /** The Overpass QL for one bbox. Overpass wants (south, west, north, east), the same order as places.json. */
 export function overpassQuery(shopValues: readonly string[], bbox: Place["bbox"], timeoutMs: number): string {

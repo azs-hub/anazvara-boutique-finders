@@ -11,6 +11,7 @@ import {
   filterDetails,
   filterRows,
   sampleRows,
+  termDropRows,
   describeAreas,
   parseNewCount,
   parseSources,
@@ -202,9 +203,9 @@ describe("find", () => {
     expect(lines).toContain(`New named sightings (${named} of ${named}):`);
     expect(lines.some((line) => line.startsWith("No Nasties ") && line.includes("Mapusa-Assagao-Anjuna Road"))).toBe(true);
     expect(lines.some((line) => line.startsWith("Note: --new is not enforced yet."))).toBe(true);
-    expect(lines).toContain("Chain exclusions: 206 terms from chain-exclusions.csv (203 active; 206 new, 0 updated)");
+    expect(lines).toContain("Chain exclusions: 208 terms from chain-exclusions.csv (205 active; 208 new, 0 updated)");
     // The fixture: No Nasties has a bare brand tag, one element has no name and no contact.
-    expect(lines).toContain(`Merge step: ${all} unmerged sightings, 157 active chain terms (GLOBAL + IN)`);
+    expect(lines).toContain(`Merge step: ${all} unmerged sightings, 159 active chain terms (GLOBAL + IN)`);
     const outcome = (label: string) => lines.find((line) => line.startsWith(label))?.split(/\s{2,}/)[1];
     expect(outcome("dropped: brand:wikidata")).toBe("0");
     expect(outcome("dropped: brand (no wikidata)")).toBe("1");
@@ -239,6 +240,25 @@ describe("find", () => {
     });
     expect(new BudgetGuard(db, app.providers).usage("osm").dailyCalls).toBe(2);
     db.$client.close();
+  });
+
+  test("--verbose lists each sighting dropped by a chain term", async () => {
+    const element = (id: number, name: string) => ({ type: "node", id, lat: 15.6, lon: 73.8, tags: { shop: "clothes", name } });
+    const elements = [element(1, "Zara - House of Treasure"), element(2, "Lee;Park Avenue"), element(3, "Zara")];
+    const fetchFn = fakeFetch(() => json({ elements })).fetch;
+
+    await runFind(context({ factories: osmFrom(fetchFn) }), { location: "goa", new: "50", sources: "osm", verbose: true });
+
+    const start = lines.indexOf("Dropped by a chain term (2):");
+    expect(start).toBeGreaterThan(0);
+    expect(lines.slice(start + 3, start + 5).map((line) => line.split(/\s{2,}/))).toEqual([
+      ["Lee;Park Avenue", "park avenue", "word"],
+      ["Zara", "zara", "exact"],
+    ]);
+
+    lines = [];
+    await runFind(context({ factories: osmFrom(fetchFn) }), { location: "goa", new: "50", sources: "osm" });
+    expect(lines.some((line) => line.startsWith("Dropped by a chain term"))).toBe(false);
   });
 
   test("an invalid chain-exclusions.csv stops find before a run is recorded", async () => {
@@ -304,6 +324,29 @@ describe("filterRows and filterDetails", () => {
       "  brand without wikidata: Leo Mell Fashion",
     ]);
     expect(filterDetails({ ...summary, byTerm: {}, bareBrandNames: [] })).toEqual([]);
+  });
+});
+
+describe("termDropRows", () => {
+  test("lists term drops only, sorted by term then name", () => {
+    const drop = (name: string | null, term: string, matchType: "word" | "exact") => ({
+      sightingId: 1,
+      name,
+      outcome: { kind: "drop" as const, reason: "term" as const, term, matchType },
+    });
+    expect(
+      termDropRows([
+        drop("Zudio Mapusa", "zudio", "word"),
+        { sightingId: 2, name: "Rang", outcome: { kind: "candidate", namePending: false } },
+        { sightingId: 3, name: "Nike", outcome: { kind: "drop", reason: "brand:wikidata", brand: "Nike", wikidata: "Q1" } },
+        drop("Max", "max", "exact"),
+        drop("Zudio", "zudio", "word"),
+      ]),
+    ).toEqual([
+      ["Max", "max", "exact"],
+      ["Zudio", "zudio", "word"],
+      ["Zudio Mapusa", "zudio", "word"],
+    ]);
   });
 });
 

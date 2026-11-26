@@ -24,7 +24,7 @@ import type { Sighting } from "../providers/types.js";
 import { CHAIN_CSV, loadChainExclusions, type ChainCsvRow } from "../resolve/chainCsv.js";
 import { applicableTerms } from "../resolve/chains.js";
 import { DROP_REASONS } from "../resolve/filter.js";
-import { filterSightings, type FilterSummary } from "../resolve/filterSightings.js";
+import { filterSightings, type FilterDecision, type FilterSummary } from "../resolve/filterSightings.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
 
@@ -155,6 +155,8 @@ export interface FindOptions {
   location: string;
   new: string;
   sources?: string;
+  /** Also list every sighting dropped by a chain term. */
+  verbose?: boolean;
 }
 
 export const SAMPLE_SIZE = 15;
@@ -195,6 +197,15 @@ export function filterDetails(summary: FilterSummary): string[] {
   if (terms.length > 0) lines.push(`  by term: ${terms.map(([term, n]) => `${term} ${n}`).join(", ")}`);
   if (summary.bareBrandNames.length > 0) lines.push(`  brand without wikidata: ${summary.bareBrandNames.join(", ")}`);
   return lines;
+}
+
+/** Each sighting dropped by a chain term: name, term, match type, sorted by term then name. */
+export function termDropRows(decisions: readonly FilterDecision[]): Row[] {
+  return decisions
+    .flatMap(({ name, outcome }): Row[] =>
+      outcome.kind === "drop" && outcome.reason === "term" ? [[name ?? "-", outcome.term, outcome.matchType]] : [],
+    )
+    .sort(([nameA, termA], [nameB, termB]) => termA!.localeCompare(termB!) || nameA!.localeCompare(nameB!));
 }
 
 export async function runFind(ctx: CliContext, options: FindOptions): Promise<void> {
@@ -253,7 +264,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     const countryCode = countryCodeOf(config.markets, place);
     const terms = applicableTerms(listChainExclusions(db), countryCode);
     const placeKeys = [...new Set(bboxAreas(config.places, place).map((area) => area.place.key))];
-    const { summary } = filterSightings(db, placeKeys, terms);
+    const { decisions, summary } = filterSightings(db, placeKeys, terms);
     ctx.out("");
     ctx.out(
       `Merge step: ${summary.sightings} unmerged sightings, ` +
@@ -261,6 +272,12 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     );
     printTable(ctx, ["outcome", "sightings"], filterRows(summary));
     for (const line of filterDetails(summary)) ctx.out(line);
+    const termDrops = termDropRows(decisions);
+    if (options.verbose && termDrops.length > 0) {
+      ctx.out("");
+      ctx.out(`Dropped by a chain term (${termDrops.length}):`);
+      printTable(ctx, ["name", "term", "match type"], termDrops);
+    }
 
     const total = (pick: (stat: ProviderStats) => number) => stats.reduce((sum, stat) => sum + pick(stat), 0);
     const found = total((stat) => stat.found);

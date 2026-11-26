@@ -6,6 +6,12 @@ import type { Provider } from "../../src/providers/types.js";
 export const ASSAGAO_FIXTURE = readFileSync(new URL("../fixtures/osm-assagao.json", import.meta.url), "utf8");
 export const ASSAGAO_ELEMENTS = (JSON.parse(ASSAGAO_FIXTURE) as { elements: unknown[] }).elements;
 
+/** The body Overpass sent with HTTP 502 when it was at capacity (recorded 26 Nov 2026). */
+export const AT_CAPACITY_502 = readFileSync(new URL("../fixtures/overpass-502.txt", import.meta.url), "utf8");
+
+export const text = (body: string, status: number, headers: Record<string, string> = {}) =>
+  new Response(body, { status, headers: { "Content-Type": "text/plain", ...headers } });
+
 export interface RecordedRequest {
   url: string;
   init: RequestInit;

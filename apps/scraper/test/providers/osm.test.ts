@@ -6,13 +6,14 @@ import {
   buildAddress,
   osmFactory,
   overpassQuery,
+  RETRY_STATUSES,
   retryAfterMs,
   toSighting,
   type OverpassElement,
 } from "../../src/providers/osm.js";
 import type { ProviderContext } from "../../src/providers/types.js";
 import { areaQuery, textQuery } from "./fake.js";
-import { ASSAGAO_ELEMENTS, fakeFetch, fixtureFetch, json, testOsm } from "./overpass.js";
+import { ASSAGAO_ELEMENTS, ASSAGAO_FIXTURE, AT_CAPACITY_502, fakeFetch, fixtureFetch, json, testOsm, text } from "./overpass.js";
 
 const QL = "query";
 const free: ProviderContext = { reserve: () => undefined };
@@ -175,6 +176,60 @@ describe("OSM provider", () => {
     await expect(provider.search(areaQuery, free)).rejects.toThrow("Overpass returned HTTP 504: Gateway Timeout");
     expect(requests).toHaveLength(2);
     expect(waits).toEqual([30_000]);
+  });
+
+  test("on 502 (at capacity) waits the configured delay, reserves the retry and uses its result", async () => {
+    const { fetch, requests } = fakeFetch(() => text(AT_CAPACITY_502, 502), () => json(ASSAGAO_FIXTURE));
+    const { provider, waits } = testOsm(fetch);
+    const reserved: number[] = [];
+
+    const result = await provider.search(areaQuery, { reserve: (calls) => reserved.push(calls) });
+
+    expect(result.sightings).toHaveLength(ASSAGAO_ELEMENTS.length);
+    expect(requests).toHaveLength(2);
+    expect(waits).toEqual([30_000]);
+    expect(reserved).toEqual([1]);
+  });
+
+  test("on 503 waits for Retry-After and retries once", async () => {
+    const { fetch, requests } = fakeFetch(
+      () => text("Service Unavailable", 503, { "Retry-After": "12" }),
+      () => json({ elements: [] }),
+    );
+    const { provider, waits } = testOsm(fetch);
+    const reserved: number[] = [];
+
+    expect(await provider.search(areaQuery, { reserve: (calls) => reserved.push(calls) })).toEqual({
+      sightings: [],
+      unnamed: 0,
+    });
+    expect(requests).toHaveLength(2);
+    expect(waits).toEqual([12_000]);
+    expect(reserved).toEqual([1]);
+  });
+
+  test("a 502 twice gives up after one retry, with the first line of the body", async () => {
+    const { fetch, requests } = fakeFetch(() => text(AT_CAPACITY_502, 502));
+    const { provider } = testOsm(fetch);
+
+    await expect(provider.search(areaQuery, free)).rejects.toThrow("Overpass returned HTTP 502: # 502 Gateway Timeout");
+    expect(requests).toHaveLength(2);
+  });
+
+  test("the budget can refuse the retry: then it is not sent", async () => {
+    const { fetch, requests } = fakeFetch(() => text(AT_CAPACITY_502, 502));
+    const { provider, waits } = testOsm(fetch);
+    const refuse = () => {
+      throw new Error("budget reached");
+    };
+
+    await expect(provider.search(areaQuery, { reserve: refuse })).rejects.toThrow("budget reached");
+    expect(requests).toHaveLength(1);
+    expect(waits).toEqual([]);
+  });
+
+  test.each([429, 502, 503, 504])("%i is a retry status", (status) => {
+    expect(RETRY_STATUSES.has(status)).toBe(true);
   });
 
   test("does not retry other errors", async () => {

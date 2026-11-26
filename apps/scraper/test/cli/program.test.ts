@@ -80,17 +80,17 @@ describe("other commands", () => {
   test("db seed loads the chain terms, and a rerun updates instead of duplicating", async () => {
     await run("db", "seed");
     expect(lines).toEqual([
-      "Chain exclusions: 206 terms from chain-exclusions.csv (203 active; 206 new, 0 updated)",
+      "Chain exclusions: 208 terms from chain-exclusions.csv (205 active; 208 new, 0 updated)",
     ]);
 
     lines = [];
     await run("db", "seed");
     expect(lines).toEqual([
-      "Chain exclusions: 206 terms from chain-exclusions.csv (203 active; 0 new, 206 updated)",
+      "Chain exclusions: 208 terms from chain-exclusions.csv (205 active; 0 new, 208 updated)",
     ]);
 
     const db = openDb(dbPath);
-    expect(db.select().from(chainExclusions).all()).toHaveLength(206);
+    expect(db.select().from(chainExclusions).all()).toHaveLength(208);
     db.$client.close();
   });
 });

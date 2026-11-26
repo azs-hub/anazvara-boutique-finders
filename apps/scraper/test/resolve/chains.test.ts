@@ -105,6 +105,11 @@ describe("findChainMatch with the real terms, in India", () => {
     ["Max", "max"],
     ["Max Fashion", "max fashion"],
     ["United Colors of Benetton", "benetton"],
+    ["Zara", "zara"],
+    ["Zara Home", "zara home"],
+    ["Zara Home Mall de Goa", "zara home"],
+    ["Mark & Spencer's", "mark and spencer"],
+    ["Marks & Spencer", "marks and spencer"],
   ])("%j is dropped by %j", (name, term) => {
     expect(matchIn(name)).toBe(term);
   });
@@ -121,6 +126,9 @@ describe("findChainMatch with the real terms, in India", () => {
     "Next Door Boutique",
     "Only You Fashion",
     "Sosa's",
+    // zara is exact: a local shop that only starts with the word is kept.
+    "Zara - House of Treasure",
+    "Zara Boutique",
     "Mango Tree Fashion", // mango is inactive
     "Kiabi", // FR only
   ])("%j is kept", (name) => {

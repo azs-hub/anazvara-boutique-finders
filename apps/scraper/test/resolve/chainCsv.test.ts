@@ -61,9 +61,17 @@ describe("parseChainExclusions", () => {
 });
 
 describe("loadChainExclusions", () => {
-  test("the real config file has 206 valid terms", () => {
+  test("the real config file has 208 valid terms", () => {
     const terms = loadChainExclusions();
-    expect(terms).toHaveLength(206);
+    expect(terms).toHaveLength(208);
     expect(terms.filter((term) => !term.active).map((term) => term.term)).toEqual(["duke", "mango", "adler"]);
+  });
+
+  test("zara is exact, zara home and mark and spencer are GLOBAL word terms, lee's note is right", () => {
+    const find = (value: string) => loadChainExclusions().find((term) => term.term === value);
+    expect(find("zara")).toMatchObject({ matchType: "exact", country: "GLOBAL", active: true });
+    expect(find("zara home")).toMatchObject({ matchType: "word", country: "GLOBAL", active: true });
+    expect(find("mark and spencer")).toMatchObject({ matchType: "word", country: "GLOBAL", active: true });
+    expect(find("lee")?.notes).toBe("Exact: only a shop named exactly Lee. Lee Cooper has its own term.");
   });
 });
