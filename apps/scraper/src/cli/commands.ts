@@ -25,6 +25,8 @@ import { CHAIN_CSV, loadChainExclusions, type ChainCsvRow } from "../resolve/cha
 import { applicableTerms } from "../resolve/chains.js";
 import { DROP_REASONS } from "../resolve/filter.js";
 import { filterSightings, type FilterDecision, type FilterSummary } from "../resolve/filterSightings.js";
+import type { PossibleMatch } from "../resolve/cluster.js";
+import { resolveSightings, type ResolveSummary } from "../resolve/resolve.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
 
@@ -208,6 +210,23 @@ export function termDropRows(decisions: readonly FilterDecision[]): Row[] {
     .sort(([nameA, termA], [nameB, termB]) => termA!.localeCompare(termB!) || nameA!.localeCompare(nameB!));
 }
 
+/** The resolve report, one row per count. */
+export function resolveRows(summary: ResolveSummary): Row[] {
+  return [
+    ["businesses created", String(summary.businessesCreated)],
+    ["sightings linked to an existing business", String(summary.linkedToExisting)],
+    ["joins (high / medium)", `${summary.joins.high} / ${summary.joins.medium}`],
+    ["businesses merged", String(summary.merges)],
+    ["possible match, not merged", String(summary.possibleMatches.length)],
+    ["waiting for a name (Places only)", String(summary.waitingForName)],
+    ["unnamed, proposed for review (not created)", String(summary.namePending)],
+  ];
+}
+
+export function possibleRows(matches: readonly PossibleMatch[]): Row[] {
+  return matches.map(({ a, b, reason }) => [a, b, reason]);
+}
+
 export async function runFind(ctx: CliContext, options: FindOptions): Promise<void> {
   // Check everything the user typed before touching the database.
   const target = parseNewCount(options.new);
@@ -228,8 +247,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     ctx.out(`Searchable areas: ${describeAreas(areas)}`);
     ctx.out(`Target: ${target} new boutiques`);
     ctx.out(
-      "Note: --new is not enforced yet. Sightings are merged into businesses from Phase 2b-2, " +
-        "so this run collects everything the providers return.",
+      "Note: --new is not enforced yet (Phase 6), so this run collects everything the providers return.",
     );
     ctx.out(seedChains(db, chainRows));
 
@@ -279,6 +297,23 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       printTable(ctx, ["name", "term", "match type"], termDrops);
     }
 
+    // Merge step, part 2: one business per shop.
+    const resolved = resolveSightings(db, {
+      runId: run.id,
+      placeKeys,
+      places: config.places,
+      config: config.app.resolve,
+      decisions,
+    });
+    ctx.out("");
+    ctx.out(`Resolve: ${resolved.considered} candidate sightings not yet linked to a business`);
+    printTable(ctx, ["result", "count"], resolveRows(resolved));
+    if (options.verbose && resolved.possibleMatches.length > 0) {
+      ctx.out("");
+      ctx.out(`Possible matches, not merged (${resolved.possibleMatches.length}):`);
+      printTable(ctx, ["name", "name", "why not merged"], possibleRows(resolved.possibleMatches));
+    }
+
     const total = (pick: (stat: ProviderStats) => number) => stats.reduce((sum, stat) => sum + pick(stat), 0);
     const found = total((stat) => stat.found);
     const alreadySeen = total((stat) => stat.alreadySeen);
@@ -291,10 +326,14 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       alreadySeen,
       unnamed: total((stat) => stat.unnamed),
       filter: summary,
-      newBusinesses: 0,
+      resolve: resolved,
+      newBusinesses: resolved.businessesCreated,
     });
     ctx.out("");
-    ctx.out(`Run #${run.id} finished: ${found} sightings, ${inserted.length} new, ${alreadySeen} already seen.`);
+    ctx.out(
+      `Run #${run.id} finished: ${found} sightings, ${inserted.length} new, ${alreadySeen} already seen; ` +
+        `${resolved.businessesCreated} new businesses, ${resolved.merges} merges.`,
+    );
   });
 }
 

@@ -9,6 +9,8 @@ import * as schema from "./schema.js";
 const MIGRATIONS_FOLDER = fileURLToPath(new URL("../drizzle", import.meta.url));
 
 export type Db = ReturnType<typeof openDb>;
+/** A database or an open transaction on it: helpers that take this can run inside a caller's transaction. */
+export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Opens the database at `path` (or ":memory:") and applies pending migrations. */
 export function openDb(path: string) {

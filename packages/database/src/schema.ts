@@ -45,6 +45,8 @@ export const EVIDENCE_SOURCES = [
 export const JOB_TYPES = ["find", "verify", "qualify", "export"] as const;
 export const JOB_STATUSES = ["queued", "running", "done", "failed", "cancelled"] as const;
 // How a chain term is compared with a normalized shop name (see resolve/chains.ts in the scraper).
+// How sure resolve was that two businesses are the same shop (see resolve/match.ts in the scraper).
+export const MERGE_CONFIDENCES = ["high", "medium"] as const;
 export const MATCH_TYPES = ["word", "prefix", "exact", "substring"] as const;
 // GLOBAL applies everywhere; a country code applies only to places in that country.
 export const CHAIN_COUNTRIES = ["GLOBAL", "IN", "DE", "FR"] as const;
@@ -60,6 +62,7 @@ export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
 export type JobType = (typeof JOB_TYPES)[number];
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export type MatchType = (typeof MATCH_TYPES)[number];
+export type MergeConfidence = (typeof MERGE_CONFIDENCES)[number];
 export type ChainCountry = (typeof CHAIN_COUNTRIES)[number];
 
 type JsonObject = Record<string, unknown>;
@@ -100,6 +103,8 @@ export const businesses = sqliteTable(
     lng: real("lng"),
     // Free text: store types are configured per market, not fixed here.
     storeType: text("store_type"),
+    // The website as a source gave it; website_domain is its host, used for matching.
+    website: text("website"),
     websiteDomain: text("website_domain"),
     instagram: text("instagram"),
     phone: text("phone"),
@@ -312,5 +317,29 @@ export const chainExclusions = sqliteTable(
     uniqueIndex("chain_exclusions_term_country_unique").on(table.term, table.country),
     check("chain_exclusions_match_type_check", isOneOf(table.matchType, MATCH_TYPES)),
     check("chain_exclusions_country_check", isOneOf(table.country, CHAIN_COUNTRIES)),
+  ],
+);
+
+// One row per business merged into another by resolve. The merged business is deleted after its
+// sightings, pages, qualifications, evidence and overrides move to the survivor; `snapshot` keeps
+// the deleted row and anything that could not move (an override the survivor already had, a page
+// with a URL the survivor already had). No foreign keys on the two ids: the merged business no
+// longer exists, and the survivor may itself be merged later.
+export const businessMerges = sqliteTable(
+  "business_merges",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    survivorId: integer("survivor_id").notNull(),
+    mergedId: integer("merged_id").notNull(),
+    runId: integer("run_id").references(() => runs.id),
+    mergedAt: text("merged_at").notNull(),
+    confidence: text("confidence", { enum: MERGE_CONFIDENCES }).notNull(),
+    reason: text("reason").notNull(),
+    snapshot: text("snapshot", { mode: "json" }).$type<JsonObject>().notNull(),
+  },
+  (table) => [
+    index("business_merges_survivor_id_idx").on(table.survivorId),
+    index("business_merges_merged_id_idx").on(table.mergedId),
+    check("business_merges_confidence_check", isOneOf(table.confidence, MERGE_CONFIDENCES)),
   ],
 );

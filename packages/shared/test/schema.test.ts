@@ -138,6 +138,22 @@ describe("appSchema", () => {
     expect(appSchema.safeParse(config).success).toBe(false);
   });
 
+  test("resolve: match distance below branch distance, similarity in [0, 1], hosts lower case", () => {
+    expect(app().resolve).toMatchObject({ maxDistanceM: 25, maxBranchDistanceM: 1000 });
+    const variants: ((config: AppConfig) => void)[] = [
+      (config) => (config.resolve.maxDistanceM = 2000),
+      (config) => (config.resolve.mergeNameSimilarity = 1.5),
+      (config) => (config.resolve.possibleNameSimilarity = 0.95),
+      (config) => (config.resolve.sharedDomains = ["Instagram.com"]),
+      (config) => (config.resolve.phoneMatchDigits = 3),
+    ];
+    for (const change of variants) {
+      const config = app();
+      change(config);
+      expect(appSchema.safeParse(config).success).toBe(false);
+    }
+  });
+
   test("rejects an invalid Overpass URL or shop value", () => {
     const badUrl = app();
     badUrl.osm.overpassUrl = "not a url";

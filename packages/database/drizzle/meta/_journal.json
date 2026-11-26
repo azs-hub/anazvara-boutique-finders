@@ -29,6 +29,13 @@
       "when": 1795683882466,
       "tag": "0003_chain_exclusions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795686722239,
+      "tag": "0004_business_merges",
+      "breakpoints": true
     }
   ]
 }

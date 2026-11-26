@@ -48,7 +48,7 @@ describe("find (smoke)", () => {
       command: "find",
       city: "goa",
       params: { location: "goa", placeKey: "goa", new: 50, sources: "all" },
-      statsJson: { areas: 25, sightings: ASSAGAO_ELEMENTS.length, newBusinesses: 0 },
+      statsJson: { areas: 25, sightings: ASSAGAO_ELEMENTS.length, newBusinesses: ASSAGAO_ELEMENTS.length - 2 },
     });
     expect(stored?.finishedAt).not.toBeNull();
   });
@@ -69,7 +69,7 @@ describe("other commands", () => {
 
   test("db migrate creates the database, budget reads it", async () => {
     await run("db", "migrate");
-    expect(lines).toEqual([`Created database: ${dbPath}`, "Migrations applied: 4 (up to date)"]);
+    expect(lines).toEqual([`Created database: ${dbPath}`, "Migrations applied: 5 (up to date)"]);
 
     lines = [];
     await run("budget");

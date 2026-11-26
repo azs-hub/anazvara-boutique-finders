@@ -10,6 +10,8 @@ import {
   discoveryRows,
   filterDetails,
   filterRows,
+  possibleRows,
+  resolveRows,
   sampleRows,
   termDropRows,
   describeAreas,
@@ -202,7 +204,7 @@ describe("find", () => {
     expect(row("osm")?.split(/\s{2,}/)).toEqual(["osm", "1/1", "1", String(all), String(all), "0", "1", "ok"]);
     expect(lines).toContain(`New named sightings (${named} of ${named}):`);
     expect(lines.some((line) => line.startsWith("No Nasties ") && line.includes("Mapusa-Assagao-Anjuna Road"))).toBe(true);
-    expect(lines.some((line) => line.startsWith("Note: --new is not enforced yet."))).toBe(true);
+    expect(lines.some((line) => line.startsWith("Note: --new is not enforced yet (Phase 6)"))).toBe(true);
     expect(lines).toContain("Chain exclusions: 208 terms from chain-exclusions.csv (205 active; 208 new, 0 updated)");
     // The fixture: No Nasties has a bare brand tag, one element has no name and no contact.
     expect(lines).toContain(`Merge step: ${all} unmerged sightings, 159 active chain terms (GLOBAL + IN)`);
@@ -213,14 +215,21 @@ describe("find", () => {
     expect(outcome("dropped: unnamed_no_signal")).toBe("1");
     expect(outcome("candidates (0 unnamed, for review)")).toBe(String(all - 2));
     expect(lines).toContain("  brand without wikidata: No Nasties");
-    expect(lines.at(-1)).toBe(`Run #1 finished: ${all} sightings, ${all} new, 0 already seen.`);
+    const count = (label: string) => lines.find((line) => line.startsWith(label))?.split(/\s{2,}/)[1];
+    expect(lines).toContain(`Resolve: ${all - 2} candidate sightings not yet linked to a business`);
+    expect(count("businesses created")).toBe(String(all - 2));
+    expect(count("businesses merged")).toBe("0");
+    expect(lines.at(-1)).toBe(`Run #1 finished: ${all} sightings, ${all} new, 0 already seen; ${all - 2} new businesses, 0 merges.`);
 
     lines = [];
     await runFind(ctx, { location: "goa", new: "50", sources: "osm" });
 
     expect(row("osm")?.split(/\s{2,}/)).toEqual(["osm", "1/1", "1", String(all), "0", String(all), "1", "ok"]);
     expect(lines.some((line) => line.startsWith("New named sightings"))).toBe(false);
-    expect(lines.at(-1)).toBe(`Run #2 finished: ${all} sightings, 0 new, ${all} already seen.`);
+    expect(lines).toContain("Resolve: 0 candidate sightings not yet linked to a business");
+    expect(count("businesses created")).toBe("0");
+    expect(count("sightings linked to an existing business")).toBe("0");
+    expect(lines.at(-1)).toBe(`Run #2 finished: ${all} sightings, 0 new, ${all} already seen; 0 new businesses, 0 merges.`);
 
     const db = openDb(join(dir, "test.db"));
     expect(db.select().from(sightings).all()).toHaveLength(all);
@@ -230,13 +239,16 @@ describe("find", () => {
       alreadySeen: all,
       unnamed: 1,
       providers: [{ provider: "osm", queries: 1, calls: 1, found: all, inserted: 0, alreadySeen: all, unnamed: 1 }],
+      // Run 2: the candidates are linked to businesses now; only the 2 dropped sightings are unmerged.
       filter: {
-        sightings: all,
+        sightings: 2,
         dropped: { "brand:wikidata": 0, "brand (no wikidata)": 1, term: 0, unnamed_no_signal: 1 },
         bareBrandNames: ["No Nasties"],
-        candidates: all - 2,
+        candidates: 0,
         namePending: 0,
       },
+      resolve: { considered: 0, businessesCreated: 0, linkedToExisting: 0, merges: 0, possibleMatches: [] },
+      newBusinesses: 0,
     });
     expect(new BudgetGuard(db, app.providers).usage("osm").dailyCalls).toBe(2);
     db.$client.close();
@@ -279,7 +291,7 @@ describe("find", () => {
 
     expect(row("osm")).toMatch(/failed$/);
     expect(lines).toContain("  osm failed: Overpass returned HTTP 400: bad");
-    expect(lines.at(-1)).toBe("Run #1 finished: 0 sightings, 0 new, 0 already seen.");
+    expect(lines.at(-1)).toBe("Run #1 finished: 0 sightings, 0 new, 0 already seen; 0 new businesses, 0 merges.");
   });
 
   test("the budget stops a provider cleanly", async () => {
@@ -324,6 +336,33 @@ describe("filterRows and filterDetails", () => {
       "  brand without wikidata: Leo Mell Fashion",
     ]);
     expect(filterDetails({ ...summary, byTerm: {}, bareBrandNames: [] })).toEqual([]);
+  });
+});
+
+describe("resolveRows and possibleRows", () => {
+  test("one row per count, and one per possible match", () => {
+    const possibleMatches = [{ a: "Shop", b: "Shop", reason: "similar name, 398 m apart" }];
+    expect(
+      resolveRows({
+        considered: 9,
+        businessesCreated: 5,
+        linkedToExisting: 2,
+        joins: { high: 1, medium: 3 },
+        merges: 1,
+        possibleMatches,
+        waitingForName: 0,
+        namePending: 4,
+      }),
+    ).toEqual([
+      ["businesses created", "5"],
+      ["sightings linked to an existing business", "2"],
+      ["joins (high / medium)", "1 / 3"],
+      ["businesses merged", "1"],
+      ["possible match, not merged", "1"],
+      ["waiting for a name (Places only)", "0"],
+      ["unnamed, proposed for review (not created)", "4"],
+    ]);
+    expect(possibleRows(possibleMatches)).toEqual([["Shop", "Shop", "similar name, 398 m apart"]]);
   });
 });
 

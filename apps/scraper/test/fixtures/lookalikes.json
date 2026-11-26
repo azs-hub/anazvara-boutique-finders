@@ -1,0 +1,106 @@
+{
+  "_note": "Sightings for look-alike tests. Goa coordinates and names are from the OSM run of 26 Nov 2026; Villa Mor, the phone pair, the branches and the shared-host pair are made up. Each case lists the groups resolve must produce (sighting ids).",
+  "cases": [
+    {
+      "name": "Instagram and Maps-style sightings with dissimilar names stay apart without evidence",
+      "sightings": [
+        { "id": 1, "source": "manual", "externalId": "instagram:villamor_shop", "name": "villamor_shop", "instagram": "villamor_shop" },
+        { "id": 2, "source": "places", "externalId": "ChIJvillamor", "name": "Villa Mor - The Village Shop", "lat": 15.6061, "lng": 73.7633 }
+      ],
+      "groups": [[1], [2]]
+    },
+    {
+      "name": "... and join when the Maps-style sighting links the same Instagram profile",
+      "sightings": [
+        { "id": 1, "source": "manual", "externalId": "instagram:villamor_shop", "name": "villamor_shop", "instagram": "villamor_shop" },
+        { "id": 2, "source": "places", "externalId": "ChIJvillamor", "name": "Villa Mor - The Village Shop", "lat": 15.6061, "lng": 73.7633, "website": "https://www.instagram.com/villamor_shop/" }
+      ],
+      "groups": [[1, 2]],
+      "confidence": "high"
+    },
+    {
+      "name": "Same name in two towns (Mapusa, Margao) stays apart and is logged",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/14093918442", "name": "Mustafa Collection", "lat": 15.5888111, "lng": 73.8110232 },
+        { "id": 2, "source": "osm", "externalId": "node/4286277996", "name": "Mustafa Collection", "lat": 15.3984, "lng": 73.8116 }
+      ],
+      "groups": [[1], [2]],
+      "possible": 1
+    },
+    {
+      "name": "Same phone, different names: one business",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/901", "name": "Casa Goa", "lat": 15.5930, "lng": 73.8110, "phone": "+91 98220 12345" },
+        { "id": 2, "source": "manual", "externalId": "instagram:deepas_atelier", "name": "Deepa's Atelier", "instagram": "deepas_atelier", "phone": "098220 12345; +91-9822012345" }
+      ],
+      "groups": [[1, 2]],
+      "confidence": "high"
+    },
+    {
+      "name": "Neighbouring tailors 1 m apart are different shops",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/13132297290", "name": "Sushant Tailor", "lat": 15.588393, "lng": 73.8125462 },
+        { "id": 2, "source": "osm", "externalId": "node/13653990173", "name": "Gutudas Tailor", "lat": 15.5883971, "lng": 73.8125589 },
+        { "id": 3, "source": "osm", "externalId": "node/13161358285", "name": "Casa Siolcar", "lat": 15.5893041, "lng": 73.8110881 },
+        { "id": 4, "source": "osm", "externalId": "node/13161358298", "name": "Siolcar Sons", "lat": 15.5892854, "lng": 73.8111339 }
+      ],
+      "groups": [[1], [2], [3], [4]],
+      "possible": 0
+    },
+    {
+      "name": "The same shop mapped twice, 7 m apart",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/14100311590", "name": "Saree Centre", "lat": 15.5881957, "lng": 73.8114405 },
+        { "id": 2, "source": "osm", "externalId": "node/14100328522", "name": "Saree Centre", "lat": 15.5882564, "lng": 73.8114374 }
+      ],
+      "groups": [[1, 2]],
+      "confidence": "medium"
+    },
+    {
+      "name": "Same name 11 m apart but different house numbers stays apart and is logged",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/14093918433", "name": "Alfa Textiles", "lat": 15.5888598, "lng": 73.8112014, "address": "179", "rawJson": { "addr:housenumber": "179" } },
+        { "id": 2, "source": "osm", "externalId": "node/14093918454", "name": "Alfa Textiles", "lat": 15.5888482, "lng": 73.8111027, "address": "110", "rawJson": { "addr:housenumber": "110" } }
+      ],
+      "groups": [[1], [2]],
+      "possible": 1
+    },
+    {
+      "name": "Names one letter apart, 16 m apart (AK Jeans, BK Jeans): separate, logged for review",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/4549199987", "name": "AK Jeans", "lat": 15.2820148, "lng": 73.9783929 },
+        { "id": 2, "source": "osm", "externalId": "node/4569290492", "name": "BK Jeans", "lat": 15.2818971, "lng": 73.9784756 }
+      ],
+      "groups": [[1], [2]],
+      "possible": 1
+    },
+    {
+      "name": "One Instagram, branches 20 km apart: separate, logged",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/902", "name": "Bodhi Assagao", "lat": 15.5889, "lng": 73.7700, "instagram": "bodhi.goa" },
+        { "id": 2, "source": "osm", "externalId": "node/903", "name": "Bodhi Panjim", "lat": 15.4089, "lng": 73.8112, "instagram": "bodhi.goa" }
+      ],
+      "groups": [[1], [2]],
+      "possible": 1
+    },
+    {
+      "name": "Two shops linking the same Facebook host are not joined by it",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/904", "name": "Rang", "lat": 15.60, "lng": 73.75, "website": "https://www.facebook.com/rang.goa" },
+        { "id": 2, "source": "osm", "externalId": "node/905", "name": "Kaju Tree", "lat": 15.62, "lng": 73.74, "website": "https://facebook.com/kajutree" }
+      ],
+      "groups": [[1], [2]],
+      "possible": 0
+    },
+    {
+      "name": "A chain of evidence joins three sightings (phone, then Instagram)",
+      "sightings": [
+        { "id": 1, "source": "osm", "externalId": "node/906", "name": "Nila House", "lat": 15.55, "lng": 73.76, "phone": "+91 98230 55555" },
+        { "id": 2, "source": "manual", "externalId": "instagram:nila.house", "name": "nila.house", "instagram": "nila.house", "phone": "9823055555" },
+        { "id": 3, "source": "places", "externalId": "ChIJnila", "name": "Nila", "website": "instagram.com/nila.house" }
+      ],
+      "groups": [[1, 2, 3]],
+      "confidence": "high"
+    }
+  ]
+}

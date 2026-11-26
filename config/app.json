@@ -50,6 +50,29 @@
     "timeoutMs": 90000,
     "retryDelayMs": 30000
   },
+  "resolve": {
+    "maxDistanceM": 25,
+    "maxBranchDistanceM": 1000,
+    "mergeNameSimilarity": 0.9,
+    "possibleNameSimilarity": 0.8,
+    "phoneMatchDigits": 9,
+    "sharedDomains": [
+      "instagram.com",
+      "facebook.com",
+      "fb.com",
+      "wa.me",
+      "whatsapp.com",
+      "linktr.ee",
+      "google.com",
+      "goo.gl",
+      "g.page",
+      "business.site",
+      "justdial.com",
+      "youtube.com",
+      "twitter.com",
+      "x.com"
+    ]
+  },
   "llm": {
     "provider": "ollama",
     "temperature": 0,

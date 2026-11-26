@@ -1,5 +1,5 @@
 import { eq, getTableColumns } from "drizzle-orm";
-import type { Db } from "./client.js";
+import type { Db, DbOrTx } from "./client.js";
 import { businesses, overrides } from "./schema.js";
 
 export type Business = typeof businesses.$inferSelect;
@@ -43,7 +43,7 @@ export function setOverride(
     .get();
 }
 
-export function getOverrides(db: Db, businessId: number): Overrides {
+export function getOverrides(db: DbOrTx, businessId: number): Overrides {
   const rows = db.select().from(overrides).where(eq(overrides.businessId, businessId)).all();
   return Object.fromEntries(rows.map((row) => [row.field, row.value]));
 }

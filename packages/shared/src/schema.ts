@@ -168,6 +168,32 @@ export const appSchema = z.strictObject({
     // Wait before the one retry after a 429 or 504 that has no Retry-After header.
     retryDelayMs: z.number().int().min(0),
   }),
+  // Matching sightings into businesses (merge step, part 2).
+  resolve: z
+    .strictObject({
+      // Similar name AND within this distance (or the same address) is a MEDIUM match.
+      maxDistanceM: z.number().positive(),
+      // A shared hard identifier (domain, Instagram, phone, place id) does not merge two shops
+      // whose locations are further apart than this: they are logged as branches instead.
+      maxBranchDistanceM: z.number().positive(),
+      // Name similarity is 1 - edit distance / longer length, on the normalized names with spaces
+      // removed. A MEDIUM merge needs at least mergeNameSimilarity (near-identical names); from
+      // possibleNameSimilarity on, a pair is only logged as a possible match.
+      mergeNameSimilarity: unitInterval,
+      possibleNameSimilarity: unitInterval,
+      // Phones are compared on their last this-many digits, so "+91 98220 12345" and
+      // "098220 12345" are equal. Shorter phones are ignored (too short to identify a shop).
+      phoneMatchDigits: z.number().int().min(6),
+      // Hosts that are not a shop's own website (social networks, link pages). A website on
+      // one of these, or a subdomain of one, is not used as a domain to match on.
+      sharedDomains: uniqueStrings(z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, "must be a lowercase host name")),
+    })
+    .refine(({ maxDistanceM, maxBranchDistanceM }) => maxDistanceM < maxBranchDistanceM, {
+      message: "maxDistanceM must be less than maxBranchDistanceM",
+    })
+    .refine(({ mergeNameSimilarity, possibleNameSimilarity }) => possibleNameSimilarity <= mergeNameSimilarity, {
+      message: "possibleNameSimilarity must not exceed mergeNameSimilarity",
+    }),
   // The model and host come from OLLAMA_MODEL and OLLAMA_HOST in .env.
   llm: z.strictObject({
     provider: z.literal("ollama"),
