@@ -4,10 +4,17 @@ import { BudgetExceededError } from "../providers/budget.js";
 import type { BudgetedProvider, ProviderQuery, Sighting } from "../providers/types.js";
 import { saveSightings, type SaveOptions } from "./saveSightings.js";
 
+export interface DiscoverOptions extends SaveOptions {
+  /** Send at most this many of each provider's planned queries (the first ones). */
+  maxQueries?: number;
+}
+
 export interface ProviderStats {
   provider: ProviderName;
-  /** Queries planned for this provider. */
+  /** Queries this provider was given (after --max-queries). */
   queries: number;
+  /** Queries planned for this provider before --max-queries. */
+  plannedQueries: number;
   /** Queries that returned results. */
   queriesDone: number;
   /** Calls reserved against the budget, retries included. */
@@ -61,15 +68,18 @@ export async function discover(
   places: readonly Place[],
   place: Place,
   signal?: AbortSignal,
-  saveOptions: SaveOptions = {},
+  options: DiscoverOptions = {},
 ): Promise<DiscoverResult> {
+  const { maxQueries, ...saveOptions } = options;
   const result: DiscoverResult = { stats: [], inserted: [], mapsNames: new Map() };
 
   for (const provider of providers) {
-    const queries = queriesFor(provider, places, place);
+    const planned = queriesFor(provider, places, place);
+    const queries = maxQueries === undefined ? planned : planned.slice(0, maxQueries);
     const stats: ProviderStats = {
       provider: provider.name,
       queries: queries.length,
+      plannedQueries: planned.length,
       queriesDone: 0,
       calls: 0,
       found: 0,

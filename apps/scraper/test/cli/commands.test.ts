@@ -16,6 +16,7 @@ import {
   sampleRows,
   termDropRows,
   describeAreas,
+  parseMaxQueries,
   parseNewCount,
   parseSources,
   placeRows,
@@ -57,6 +58,17 @@ describe("parseNewCount", () => {
 
   test.each(["0", "-3", "2.5", "ten", ""])("rejects %j", (value) => {
     expect(() => parseNewCount(value)).toThrow(UserError);
+  });
+});
+
+describe("parseMaxQueries", () => {
+  test("undefined means no limit; a positive whole number is accepted", () => {
+    expect(parseMaxQueries(undefined)).toBeUndefined();
+    expect(parseMaxQueries("1")).toBe(1);
+  });
+
+  test.each(["0", "-1", "1.5", "all", ""])("rejects %j", (value) => {
+    expect(() => parseMaxQueries(value)).toThrow(UserError);
   });
 });
 
@@ -320,6 +332,28 @@ describe("find", () => {
     after.$client.close();
   });
 
+  test("--max-queries 1 sends one Places request and says how many were planned", async () => {
+    const configDir = join(dir, "config");
+    cpSync(CONFIG_DIR, configDir, { recursive: true });
+    const withPlaces = structuredClone(app);
+    withPlaces.providers.places.enabled = true;
+    writeFileSync(join(configDir, "app.json"), JSON.stringify(withPlaces));
+    const placesFetch = fakeFetch(() => json(PAGE_1));
+    const ctx = context({
+      configDir,
+      env: { DATABASE_PATH: join(dir, "test.db"), GOOGLE_PLACES_API_KEY: TEST_KEY },
+      factories: { places: () => testPlaces(placesFetch.fetch).provider },
+    });
+
+    await runFind(ctx, { location: "goa", new: "50", sources: "places", maxQueries: "1" });
+
+    expect(placesFetch.requests).toHaveLength(1);
+    const body = JSON.parse(placesFetch.requests[0]!.init.body as string) as { textQuery: string };
+    expect(body.textQuery).toBe(`multi brand boutique in ${places.find((place) => place.key === "goa")!.neighbourhoods[0]}, Goa`);
+    expect(lines).toContain(`  places: --max-queries 1: 1 of ${goaNeighbourhoods * 6} planned queries`);
+    expect(row("places")?.split(/\s{2,}/).slice(0, 3)).toEqual(["places", "1/1", "1"]);
+  });
+
   test("an invalid chain-exclusions.csv stops find before a run is recorded", async () => {
     const configDir = join(dir, "config");
     cpSync(CONFIG_DIR, configDir, { recursive: true });
@@ -444,7 +478,7 @@ describe("termDropRows", () => {
 
 describe("discoveryRows and sampleRows", () => {
   test("format provider counts and status", () => {
-    const base = { queries: 2, queriesDone: 1, calls: 2, found: 5, inserted: 3, alreadySeen: 2, unnamed: 1 };
+    const base = { queries: 2, plannedQueries: 2, queriesDone: 1, calls: 2, found: 5, inserted: 3, alreadySeen: 2, unnamed: 1 };
     expect(discoveryRows([{ provider: "osm", ...base, error: "x" }])).toEqual([
       ["osm", "1/2", "2", "5", "3", "2", "1", "failed"],
     ]);

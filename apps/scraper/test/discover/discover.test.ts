@@ -43,10 +43,28 @@ describe("discover", () => {
 
     const queries = config.places.length - 1;
     expect(stats).toEqual([
-      { provider: "osm", queries, queriesDone: queries, calls: queries, found: queries, inserted: queries, alreadySeen: 0, unnamed: 0 },
+      {
+        provider: "osm",
+        queries,
+        plannedQueries: queries,
+        queriesDone: queries,
+        calls: queries,
+        found: queries,
+        inserted: queries,
+        alreadySeen: 0,
+        unnamed: 0,
+      },
     ]);
     expect(inserted).toHaveLength(queries);
     expect(db.select().from(sightings).all()).toHaveLength(queries);
+  });
+
+  test("maxQueries sends only the first planned queries", async () => {
+    const fake = fakeProvider("osm", { supports: ["area"] });
+    const { stats } = await discover(db, runId, [withBudget(fake, guard())], config.places, place("india"), undefined, { maxQueries: 2 });
+
+    expect(fake.calls).toHaveLength(2);
+    expect(stats[0]).toMatchObject({ queries: 2, plannedQueries: config.places.length - 1, queriesDone: 2, calls: 2 });
   });
 
   test("a failing provider is reported and the next one still runs", async () => {

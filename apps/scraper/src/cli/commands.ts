@@ -67,6 +67,16 @@ export function parseNewCount(value: string): number {
   return count;
 }
 
+/** --max-queries: a whole number of at least 1, or undefined for no limit. */
+export function parseMaxQueries(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const count = Number(value);
+  if (!/^\d+$/.test(value.trim()) || !Number.isSafeInteger(count) || count < 1) {
+    throw new UserError(`--max-queries must be a whole number of at least 1, got "${value}"`);
+  }
+  return count;
+}
+
 /** A comma-separated provider list. Undefined means all providers. */
 export function parseSources(value: string | undefined): ProviderName[] | undefined {
   if (value === undefined) return undefined;
@@ -165,6 +175,8 @@ export interface FindOptions {
   location: string;
   new: string;
   sources?: string;
+  /** Send at most this many of each provider's planned queries. */
+  maxQueries?: string;
   /** Also list every sighting dropped by a chain term. */
   verbose?: boolean;
 }
@@ -245,6 +257,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
   // Check everything the user typed before touching the database.
   const target = parseNewCount(options.new);
   const only = parseSources(options.sources);
+  const maxQueries = parseMaxQueries(options.maxQueries);
   const config = loadConfig(ctx.configDir);
   const place = resolvePlace(config.places, options.location);
   const areas = expandPlace(config.places, place);
@@ -254,7 +267,13 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     const run = startRun(db, {
       command: "find",
       city: place.key,
-      params: { location: options.location, placeKey: place.key, new: target, sources: only ?? "all" },
+      params: {
+        location: options.location,
+        placeKey: place.key,
+        new: target,
+        sources: only ?? "all",
+        ...(maxQueries !== undefined && { maxQueries }),
+      },
     });
     ctx.out(`Run #${run.id}`);
     ctx.out(`Place: ${place.name} (${place.type}, ${place.country}) [${place.key}]`);
@@ -274,6 +293,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
 
     const { stats, inserted, mapsNames } = await discover(db, run.id, providers, config.places, place, ctx.signal, {
       coordinateTtlDays: config.app.places.coordinateTtlDays,
+      ...(maxQueries !== undefined && { maxQueries }),
     });
 
     if (stats.length > 0) {
@@ -284,7 +304,10 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
         discoveryRows(stats),
       );
       for (const stat of stats) {
-        if (stat.queries === 0) ctx.out(`  ${stat.provider}: no queries for it yet (text queries come in Phase 3)`);
+        if (stat.queries < stat.plannedQueries) {
+          ctx.out(`  ${stat.provider}: --max-queries ${maxQueries}: ${stat.queries} of ${stat.plannedQueries} planned queries`);
+        }
+        if (stat.plannedQueries === 0) ctx.out(`  ${stat.provider}: no queries for it yet (text queries come in Phase 3)`);
         if (stat.budgetStop !== undefined) ctx.out(`  ${stat.provider} stopped: ${stat.budgetStop}`);
         if (stat.error !== undefined) ctx.out(`  ${stat.provider} failed: ${stat.error}`);
       }

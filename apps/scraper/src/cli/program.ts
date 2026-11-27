@@ -26,6 +26,7 @@ export function createProgram(ctx: CliContext): Command {
     .requiredOption("--location <place>", "place key, name or alias from config/places.json")
     .option("--new <n>", "how many new boutiques to find", String(DEFAULT_NEW_COUNT))
     .option("--sources <list>", `comma-separated providers (${PROVIDER_NAMES.join(", ")}); default all`)
+    .option("--max-queries <n>", "send at most n of each provider's planned queries (for small checks)")
     .option("--verbose", "also list every sighting dropped by a chain term")
     .action((options: FindOptions) => runFind(ctx, options));
 
