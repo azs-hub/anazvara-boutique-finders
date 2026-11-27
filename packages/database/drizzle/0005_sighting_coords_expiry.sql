@@ -1,0 +1,1 @@
+ALTER TABLE `sightings` ADD `coords_expire_at` text;

@@ -26,7 +26,10 @@ export type FilterOutcome =
   | { kind: "drop"; reason: "unnamed_no_signal" }
   // namePending: no name yet, so resolve must find one. systemDecision is a
   // proposal for when the business is created (2b-2), not something written here.
-  | { kind: "candidate"; namePending: boolean; systemDecision?: SystemDecision };
+  | { kind: "candidate"; namePending: boolean; systemDecision?: SystemDecision }
+  // A Places sighting this run did not fetch: its Maps name is not stored (main spec 7.1), so it
+  // can be neither chain-checked nor matched by name until a run sees it again.
+  | { kind: "deferred"; reason: "maps_name_not_in_memory" };
 
 const asTags = (raw: unknown): Record<string, unknown> =>
   typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};

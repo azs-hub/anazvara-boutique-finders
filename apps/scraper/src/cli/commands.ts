@@ -1,6 +1,14 @@
 import { existsSync } from "node:fs";
 import { relative } from "node:path";
-import { finishRun, listChainExclusions, openDb, seedChainExclusions, startRun, type Db } from "@anazvara/database";
+import {
+  clearExpiredCoordinates,
+  finishRun,
+  listChainExclusions,
+  openDb,
+  seedChainExclusions,
+  startRun,
+  type Db,
+} from "@anazvara/database";
 import {
   bboxAreas,
   CONFIG_DIR,
@@ -176,10 +184,13 @@ export function discoveryRows(stats: readonly ProviderStats[]): Row[] {
   ]);
 }
 
-/** Up to `size` named sightings. Unnamed ones are counted in the table, not sampled. */
+/** Shown in the sample: named, and not from Places (Maps names are not printed, main spec 7.1). */
+const sampled = (sighting: Sighting) => sighting.name !== undefined && sighting.source !== "places";
+
+/** Up to `size` named sightings. Unnamed and Places ones are counted in the table, not sampled. */
 export function sampleRows(sightings: readonly Sighting[], size = SAMPLE_SIZE): Row[] {
   return sightings
-    .filter((sighting) => sighting.name !== undefined)
+    .filter(sampled)
     .slice(0, size)
     .map((sighting) => [sighting.name ?? "-", sighting.address ?? "-"]);
 }
@@ -189,6 +200,7 @@ export function filterRows(summary: FilterSummary): Row[] {
   return [
     ...DROP_REASONS.map((reason): Row => [`dropped: ${reason}`, String(summary.dropped[reason])]),
     [`candidates (${summary.namePending} unnamed, for review)`, String(summary.candidates)],
+    ["deferred: Places, not fetched this run", String(summary.deferred)],
   ];
 }
 
@@ -198,6 +210,8 @@ export function filterDetails(summary: FilterSummary): string[] {
   const terms = Object.entries(summary.byTerm).sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
   if (terms.length > 0) lines.push(`  by term: ${terms.map(([term, n]) => `${term} ${n}`).join(", ")}`);
   if (summary.bareBrandNames.length > 0) lines.push(`  brand without wikidata: ${summary.bareBrandNames.join(", ")}`);
+  const places = Object.entries(summary.placesDropped).filter(([, n]) => n > 0);
+  if (places.length > 0) lines.push(`  of which Places: ${places.map(([reason, n]) => `${reason} ${n}`).join(", ")}`);
   return lines;
 }
 
@@ -218,7 +232,7 @@ export function resolveRows(summary: ResolveSummary): Row[] {
     ["joins (high / medium)", `${summary.joins.high} / ${summary.joins.medium}`],
     ["businesses merged", String(summary.merges)],
     ["possible match, not merged", String(summary.possibleMatches.length)],
-    ["waiting for a name (Places only)", String(summary.waitingForName)],
+    ["Places sightings waiting for a name (no business)", String(summary.waitingForName)],
     ["unnamed, proposed for review (not created)", String(summary.namePending)],
   ];
 }
@@ -250,12 +264,17 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       "Note: --new is not enforced yet (Phase 6), so this run collects everything the providers return.",
     );
     ctx.out(seedChains(db, chainRows));
+    // Places coordinates may be cached for at most 30 days (main spec 7.1).
+    const expiredCoordinates = clearExpiredCoordinates(db);
+    if (expiredCoordinates > 0) ctx.out(`Cleared expired Places coordinates on ${expiredCoordinates} sightings`);
 
     const { providers, skipped } = buildProviders(config, ctx.env, db, ctx.factories ?? PROVIDER_FACTORIES, only);
     ctx.out(`Active providers: ${providers.map((provider) => provider.name).join(", ") || "none"}`);
     for (const { name, reason } of skipped) ctx.out(`  skipped ${name}: ${reason}`);
 
-    const { stats, inserted } = await discover(db, run.id, providers, config.places, place, ctx.signal);
+    const { stats, inserted, mapsNames } = await discover(db, run.id, providers, config.places, place, ctx.signal, {
+      coordinateTtlDays: config.app.places.coordinateTtlDays,
+    });
 
     if (stats.length > 0) {
       ctx.out("");
@@ -271,7 +290,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       }
     }
 
-    const namedCount = inserted.filter((sighting) => sighting.name !== undefined).length;
+    const namedCount = inserted.filter(sampled).length;
     if (namedCount > 0) {
       ctx.out("");
       ctx.out(`New named sightings (${Math.min(SAMPLE_SIZE, namedCount)} of ${namedCount}):`);
@@ -282,7 +301,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     const countryCode = countryCodeOf(config.markets, place);
     const terms = applicableTerms(listChainExclusions(db), countryCode);
     const placeKeys = [...new Set(bboxAreas(config.places, place).map((area) => area.place.key))];
-    const { decisions, summary } = filterSightings(db, placeKeys, terms);
+    const { decisions, summary } = filterSightings(db, placeKeys, terms, mapsNames);
     ctx.out("");
     ctx.out(
       `Merge step: ${summary.sightings} unmerged sightings, ` +
@@ -304,6 +323,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       places: config.places,
       config: config.app.resolve,
       decisions,
+      mapsNames,
     });
     ctx.out("");
     ctx.out(`Resolve: ${resolved.considered} candidate sightings not yet linked to a business`);
@@ -325,6 +345,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
       newSightings: inserted.length,
       alreadySeen,
       unnamed: total((stat) => stat.unnamed),
+      expiredCoordinates,
       filter: summary,
       resolve: resolved,
       newBusinesses: resolved.businessesCreated,

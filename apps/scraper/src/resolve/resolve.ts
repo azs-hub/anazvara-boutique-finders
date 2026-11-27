@@ -39,7 +39,10 @@ export interface ResolveSummary {
   joins: Record<Confidence, number>;
   merges: number;
   possibleMatches: PossibleMatch[];
-  /** Groups whose only sightings are from Places: no name may be stored (main spec §7.1). */
+  /**
+   * Places sightings left unlinked because nothing but Places saw the shop: the Maps name may not
+   * be stored (main spec 7.1), so they wait until enrichment finds a name (Phase 4).
+   */
   waitingForName: number;
   /** Unnamed candidates the filter proposed for review: not turned into businesses yet. */
   namePending: number;
@@ -146,6 +149,8 @@ export interface ResolveInput {
   config: ResolveConfig;
   /** From filterSightings: only candidates take part. */
   decisions: readonly FilterDecision[];
+  /** This run's Maps names of Places sightings, by sighting id: matched on, never written. */
+  mapsNames?: ReadonlyMap<number, string>;
   now?: Date;
 }
 
@@ -157,6 +162,10 @@ export interface ResolveInput {
  */
 export function resolveSightings(db: Db, input: ResolveInput): ResolveSummary {
   const { config, places, now = new Date() } = input;
+  const mapsNames = input.mapsNames ?? new Map<number, string>();
+  // A Places row with its Maps name put back, in memory only, for matching.
+  const forMatching = (row: SightingRow): SightingRow =>
+    row.source === "places" ? { ...row, name: mapsNames.get(row.id) ?? null } : row;
   const candidateIds = input.decisions.flatMap(({ sightingId, outcome }) =>
     outcome.kind === "candidate" && !outcome.namePending ? [sightingId] : [],
   );
@@ -200,7 +209,7 @@ export function resolveSightings(db: Db, input: ResolveInput): ResolveSummary {
         (row): ClusterNode => ({
           label: sightingLabel(row),
           sightingIds: [row.id],
-          signals: combineSignals(EMPTY_SIGNALS, sightingSignals(row, config)),
+          signals: combineSignals(EMPTY_SIGNALS, sightingSignals(forMatching(row), config)),
         }),
       ),
     ];
@@ -232,7 +241,7 @@ export function resolveSightings(db: Db, input: ResolveInput): ResolveSummary {
 
       if (businessId === undefined) {
         if (fields.name === null) {
-          summary.waitingForName += 1;
+          summary.waitingForName += newRows.length;
           continue;
         }
         const placeIdTaken =

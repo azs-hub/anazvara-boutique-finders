@@ -117,6 +117,16 @@
             ]
           }
         }
+      },
+      "placesWording": {
+        "en": [
+          "multi brand boutique",
+          "designer boutique",
+          "concept store",
+          "women's clothing boutique",
+          "fashion boutique",
+          "designer store"
+        ]
       }
     }
   ]

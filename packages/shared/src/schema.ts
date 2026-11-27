@@ -87,6 +87,9 @@ export const marketSchema = z
     queryVocabulary: z
       .record(language, z.record(snakeCase, queryFamilySchema))
       .refine((vocabulary) => Object.keys(vocabulary).length > 0, "needs at least one language"),
+    // Store-type wording for Google Places Text Search, per language: sent as
+    // "<wording> in <neighbourhood>, <place>". Optional: a market without it gets no Places queries.
+    placesWording: z.record(language, uniqueStrings(label).min(1)).optional(),
   })
   .refine(
     ({ countries, countryCodes }) =>
@@ -167,6 +170,21 @@ export const appSchema = z.strictObject({
     timeoutMs: z.number().int().min(1000),
     // Wait before the one retry after a 429 or 504 that has no Retry-After header.
     retryDelayMs: z.number().int().min(0),
+  }),
+  // Google Places API (New), Text Search. The wording sent per neighbourhood is per market and
+  // language in markets.json (placesWording). Off unless providers.places.enabled and the key is set.
+  places: z.strictObject({
+    endpoint: z.url(),
+    // Fields asked for. Each field decides the billed SKU: id + displayName + location is Text Search Pro.
+    fieldMask: uniqueStrings(z.string().regex(/^(places\.[a-zA-Z]+|nextPageToken)$/, "must be a Places field")).min(1),
+    // Results per page (Google allows 1 to 20) and pages per query (Google returns at most 60 results).
+    pageSize: z.number().int().min(1).max(20),
+    maxPagesPerQuery: z.number().int().min(1).max(3),
+    timeoutMs: positiveInt,
+    // Wait before the one retry after a 429 or 503 that has no Retry-After header.
+    retryDelayMs: z.number().int().min(0),
+    // Coordinates from Places may be cached for at most 30 days (main spec 7.1).
+    coordinateTtlDays: z.number().int().min(1).max(30),
   }),
   // Matching sightings into businesses (merge step, part 2).
   resolve: z

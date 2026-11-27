@@ -46,6 +46,8 @@ describe("filterSightings", () => {
       bareBrandNames: ["No Nasties"],
       candidates: 2,
       namePending: 1,
+      placesDropped: { "brand:wikidata": 0, "brand (no wikidata)": 0, term: 0, unnamed_no_signal: 0 },
+      deferred: 0,
     });
     expect(decisions.map((decision) => decision.outcome.kind)).toEqual([
       "drop",

@@ -63,6 +63,12 @@ interface ProviderInfo {
   readonly supports: readonly QueryKind[];
   /** Billable calls one search will make, reserved before it starts. Defaults to 1. */
   estimateCalls?(query: ProviderQuery): number;
+  /**
+   * The queries for these areas, when the provider builds its own (e.g.
+   * neighbourhood x wording for Places). Without it, discover sends one area
+   * query per area to providers that support area queries.
+   */
+  planQueries?(areas: readonly SearchArea[]): ProviderQuery[];
 }
 
 export interface Provider extends ProviderInfo {

@@ -2,7 +2,7 @@ import type { Db } from "@anazvara/database";
 import { bboxAreas, type Place, type ProviderName } from "@anazvara/shared";
 import { BudgetExceededError } from "../providers/budget.js";
 import type { BudgetedProvider, ProviderQuery, Sighting } from "../providers/types.js";
-import { saveSightings } from "./saveSightings.js";
+import { saveSightings, type SaveOptions } from "./saveSightings.js";
 
 export interface ProviderStats {
   provider: ProviderName;
@@ -26,6 +26,12 @@ export interface DiscoverResult {
   stats: ProviderStats[];
   /** New sightings from every provider, in the order they were found. */
   inserted: Sighting[];
+  /**
+   * Maps names of the Places sightings seen in this run, by sightings row id.
+   * Memory only: the name is never stored (main spec 7.1), so the chain check
+   * and name matching of a Places sighting happen in the run that fetched it.
+   */
+  mapsNames: Map<number, string>;
 }
 
 /**
@@ -34,12 +40,14 @@ export interface DiscoverResult {
  * a text-only provider gets none.
  */
 export function queriesFor(
-  provider: Pick<BudgetedProvider, "supports">,
+  provider: Pick<BudgetedProvider, "supports" | "planQueries">,
   places: readonly Place[],
   place: Place,
 ): ProviderQuery[] {
+  const areas = bboxAreas(places, place);
+  if (provider.planQueries) return provider.planQueries(areas);
   if (!provider.supports.includes("area")) return [];
-  return bboxAreas(places, place).map((area) => ({ kind: "area", area }));
+  return areas.map((area) => ({ kind: "area", area }));
 }
 
 /**
@@ -53,8 +61,9 @@ export async function discover(
   places: readonly Place[],
   place: Place,
   signal?: AbortSignal,
+  saveOptions: SaveOptions = {},
 ): Promise<DiscoverResult> {
-  const result: DiscoverResult = { stats: [], inserted: [] };
+  const result: DiscoverResult = { stats: [], inserted: [], mapsNames: new Map() };
 
   for (const provider of providers) {
     const queries = queriesFor(provider, places, place);
@@ -77,7 +86,10 @@ export async function discover(
           signal,
           onReserve: (calls) => (stats.calls += calls),
         });
-        const saved = saveSightings(db, runId, found.sightings);
+        const saved = saveSightings(db, runId, found.sightings, saveOptions);
+        found.sightings.forEach((sighting, index) => {
+          if (sighting.source === "places" && sighting.name !== undefined) result.mapsNames.set(saved.ids[index]!, sighting.name);
+        });
         stats.queriesDone += 1;
         stats.found += found.sightings.length;
         stats.unnamed += found.unnamed;

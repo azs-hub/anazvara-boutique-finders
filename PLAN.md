@@ -122,7 +122,8 @@ businesses      id, name, country, region, city, locality, address, lat, lng, st
                 last_contacted, next_follow_up, do_not_contact (default false), first_seen_run, updated_at
 sightings       id, business_id (null until merged), source(osm|places|searxng|exa|tavily|guide|manual),
                 external_id, place_key, run_id (first run that saw it), source_url, query,
-                name, address, lat, lng, phone, website, instagram (as the source gave them), raw_json
+                name, address, lat, lng, phone, website, instagram (as the source gave them), raw_json,
+                coords_expire_at (Places: lat/lng deleted after 30 days; Places name/address/phone/raw never stored)
 pages           id, url, business_id, fetched_at, status, text, jsonld
 qualifications  id, business_id, model, json, created_at
 evidence        id, business_id, field, value, source(osm|places|searxng|exa|tavily|guide|website|llm|user|manual),
@@ -185,7 +186,7 @@ Each phase is reviewed and committed before the next one starts.
 
 ### Phase 2 — High-yield sources first
 - [x] **2a Overpass provider** (`apps/scraper/src/providers/osm.ts`): `shop` values from `config/app.json` (`osm.shopValues`) in each area with a bbox (a city or region itself, a country's cities and regions) → sightings. One request at a time, one retry on 429/502/503/504 (reserved through `ctx.reserve`; 502/503 since 2b-1), unnamed elements counted (kept since 2b-1). `find` saves sightings (`discover/saveSightings.ts`, first run wins) and prints per-provider counts. First Goa run: 325 sightings, 50 unnamed skipped, 1 call.
-- [ ] **Google Places provider**: Text Search per neighbourhood × store-type wording, field mask limited to what you need. Hard daily cap. Applies the §7.1 storage rule.
+- [x] **2c Google Places provider** (`apps/scraper/src/providers/places.ts`): Text Search (New) per neighbourhood × store-type wording (`placesWording` per market and language in `config/markets.json`), field mask `places.id, places.displayName, places.location, nextPageToken` (Text Search Pro: 5,000 free calls/month). Off unless enabled and `GOOGLE_PLACES_API_KEY` is set; budget guard per request, page and retry; one retry on 429/503. §7.1: Places sightings store only place id, Maps URL, query and coordinates with `coords_expire_at` (migration `0005`, cleared on every run); the Maps name is used in memory only (chain check, matching) in the run that fetched it. Places-only shops wait for a name. Tested with hand-written fixtures; not run against the live API.
 - [x] **2b-1 Chain exclusion and unnamed shops** (`apps/scraper/src/resolve/`): OSM returns unnamed elements too (counted, not skipped). `chain_exclusions` table (migration `0003`), seeded from `config/chain-exclusions.csv` by `db seed` and at the start of each `find`. Matcher (`chains.ts`): `normalize`, `matchTerm`, scoped to GLOBAL + the place's country code. Merge-step filter (`filter.ts`): drops `brand:wikidata`, `brand (no wikidata)`, chain `term`, `unnamed_no_signal`; unnamed with a contact is a candidate with its name pending, proposed for review. Counts on `runs.stats_json.filter`.
 - [x] **2b-2 Matching and deduplication** (`apps/scraper/src/resolve/`: `signals.ts`, `match.ts`, `cluster.ts`, `resolve.ts`; `packages/database/src/merges.ts`): HIGH on a shared domain, Instagram, phone or place id (unless more than 1 km apart), MEDIUM on near-identical names within 25 m or at the same address with no conflicting identifier or house number; similar names otherwise are logged as possible matches. Idempotent; overrides and CRM fields are never written; Places gives only place id + Maps URL. Business merges move every child row first and are recorded in `business_merges` (migration `0004`, which also adds `businesses.website`). First Goa run: 259 candidates → 257 businesses (2 MEDIUM joins), 11 possible matches; second run: 0 new, 0 merges.
 - [ ] Run Goa: **check golden-set recall now.**
@@ -251,4 +252,4 @@ legacy/ (python, read-only)
 - First European country to target, and its query language(s) (main spec §35).
 - Do LEAD prospects enter `to_prospect` automatically, or only after review? (main spec §35)
 - How `system_decision` is derived from priority and score: the specs don't define it, and `find --new` depends on it.
-- Places sightings: `sightings.raw_json` keeps full raw results and tech spec §5.3 lists name, address and phone on `Sighting`, which conflicts with the §7.1 storage rule. Decide what Places sightings keep before Phase 2.
+- Places sightings (decided 2026-11-27, Phase 2c): only place id, Maps URL, query and coordinates (30-day expiry) are stored; name, address, phone and raw content never are.

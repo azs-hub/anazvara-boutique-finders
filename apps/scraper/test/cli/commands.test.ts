@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,7 @@ import { BudgetGuard } from "../../src/providers/budget.js";
 import type { ProviderFactories } from "../../src/providers/registry.js";
 import { fakeProvider } from "../providers/fake.js";
 import { ASSAGAO_ELEMENTS, fakeFetch, fixtureFetch, json, testOsm } from "../providers/overpass.js";
+import { PAGE_1, TEST_KEY, testPlaces } from "../providers/placesFetch.js";
 
 const { places, app } = loadConfig();
 
@@ -190,6 +192,7 @@ describe("input errors", () => {
 describe("find", () => {
   const osmFrom = (fetchFn: typeof fetch): ProviderFactories => ({ osm: () => testOsm(fetchFn).provider });
   const all = ASSAGAO_ELEMENTS.length;
+  const goaNeighbourhoods = places.find((place) => place.key === "goa")!.neighbourhoods.length;
   const named = all - 1;
   const row = (provider: string) => lines.find((line) => line.startsWith(`${provider} `));
 
@@ -273,6 +276,50 @@ describe("find", () => {
     expect(lines.some((line) => line.startsWith("Dropped by a chain term"))).toBe(false);
   });
 
+  test("with Places on: Maps names are used in memory only, chains are counted, Places-only shops wait", async () => {
+    const configDir = join(dir, "config");
+    cpSync(CONFIG_DIR, configDir, { recursive: true });
+    const withPlaces = structuredClone(app);
+    withPlaces.providers.places.enabled = true;
+    writeFileSync(join(configDir, "app.json"), JSON.stringify(withPlaces));
+    const places = fakeFetch(() => json(PAGE_1));
+    const ctx = context({
+      configDir,
+      env: { DATABASE_PATH: join(dir, "test.db"), GOOGLE_PLACES_API_KEY: TEST_KEY },
+      factories: { osm: osmFrom(fixtureFetch().fetch).osm, places: () => testPlaces(places.fetch).provider },
+    });
+
+    await runFind(ctx, { location: "goa", new: "50" });
+
+    const queries = goaNeighbourhoods * 6;
+    expect(places.requests).toHaveLength(queries);
+    expect(row("places")?.split(/\s{2,}/)).toEqual(["places", `${queries}/${queries}`, String(queries), String(queries * 3), "3", String(queries * 3 - 3), "0", "ok"]);
+    expect(lines).toContain("  of which Places: term 1");
+    const count = (label: string) => lines.find((line) => line.startsWith(label))?.split(/\s{2,}/)[1];
+    expect(count("Places sightings waiting for a name (no business)")).toBe("2");
+
+    const db = openDb(join(dir, "test.db"));
+    const stored = db.select().from(sightings).where(eq(sightings.source, "places")).all();
+    expect(stored).toHaveLength(3);
+    expect(stored.every((s) => s.name === null && s.address === null && s.phone === null && s.businessId === null)).toBe(true);
+    expect(stored.every((s) => JSON.stringify(s.rawJson) === "{}" && s.coordsExpireAt !== null)).toBe(true);
+    const everything = JSON.stringify([db.$client.prepare("select * from sightings").all(), db.$client.prepare("select * from runs").all()]);
+    for (const mapsName of ["Kaju Tree Studio", "Saree Centre", "Zudio"]) expect(everything).not.toContain(mapsName);
+    expect(lines.join("\n")).not.toContain("Kaju Tree Studio");
+
+    // Coordinates past their expiry are cleared on the next run; without Places, its sightings are deferred.
+    db.update(sightings).set({ coordsExpireAt: "2026-01-01T00:00:00.000Z" }).where(eq(sightings.source, "places")).run();
+    db.$client.close();
+    lines = [];
+    await runFind(ctx, { location: "goa", new: "50", sources: "osm" });
+    expect(lines).toContain("Cleared expired Places coordinates on 3 sightings");
+    expect(count("deferred: Places, not fetched this run")).toBe("3");
+    expect(count("Places sightings waiting for a name (no business)")).toBe("0");
+    const after = openDb(join(dir, "test.db"));
+    expect(after.select().from(sightings).where(eq(sightings.source, "places")).all().every((s) => s.lat === null && s.lng === null)).toBe(true);
+    after.$client.close();
+  });
+
   test("an invalid chain-exclusions.csv stops find before a run is recorded", async () => {
     const configDir = join(dir, "config");
     cpSync(CONFIG_DIR, configDir, { recursive: true });
@@ -318,6 +365,8 @@ describe("filterRows and filterDetails", () => {
     bareBrandNames: ["Leo Mell Fashion"],
     candidates: 1,
     namePending: 1,
+    placesDropped: { "brand:wikidata": 0, "brand (no wikidata)": 0, term: 2, unnamed_no_signal: 0 },
+    deferred: 4,
   };
 
   test("one row per drop reason, then candidates", () => {
@@ -327,6 +376,7 @@ describe("filterRows and filterDetails", () => {
       ["dropped: term", "3"],
       ["dropped: unnamed_no_signal", "1"],
       ["candidates (1 unnamed, for review)", "1"],
+      ["deferred: Places, not fetched this run", "4"],
     ]);
   });
 
@@ -334,8 +384,11 @@ describe("filterRows and filterDetails", () => {
     expect(filterDetails(summary)).toEqual([
       "  by term: westside (word) 2, zudio (word) 1",
       "  brand without wikidata: Leo Mell Fashion",
+      "  of which Places: term 2",
     ]);
-    expect(filterDetails({ ...summary, byTerm: {}, bareBrandNames: [] })).toEqual([]);
+    expect(
+      filterDetails({ ...summary, byTerm: {}, bareBrandNames: [], placesDropped: { ...summary.placesDropped, term: 0 } }),
+    ).toEqual([]);
   });
 });
 
@@ -359,7 +412,7 @@ describe("resolveRows and possibleRows", () => {
       ["joins (high / medium)", "1 / 3"],
       ["businesses merged", "1"],
       ["possible match, not merged", "1"],
-      ["waiting for a name (Places only)", "0"],
+      ["Places sightings waiting for a name (no business)", "0"],
       ["unnamed, proposed for review (not created)", "4"],
     ]);
     expect(possibleRows(possibleMatches)).toEqual([["Shop", "Shop", "similar name, 398 m apart"]]);

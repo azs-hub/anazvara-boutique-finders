@@ -39,11 +39,26 @@ function fakes(...names: ProviderName[]): ProviderFactories {
 }
 
 describe("buildProviders", () => {
-  test("only OSM is registered so far", () => {
-    expect(Object.keys(PROVIDER_FACTORIES)).toEqual(["osm"]);
+  test("OSM and Places are registered so far", () => {
+    expect(Object.keys(PROVIDER_FACTORIES)).toEqual(["osm", "places"]);
     const { providers, skipped } = buildProviders(allEnabled(), ALL_ENV, db);
+    expect(providers.map((provider) => provider.name)).toEqual(["osm", "places"]);
+    expect(skipped.map((s) => s.reason)).toEqual(Array(3).fill("not implemented yet"));
+  });
+
+  test("Places is off by default, even with its key set", () => {
+    const { providers, skipped } = buildProviders(loadConfig(), { GOOGLE_PLACES_API_KEY: "secret-key" }, db);
     expect(providers.map((provider) => provider.name)).toEqual(["osm"]);
-    expect(skipped.map((s) => s.reason)).toEqual(Array(4).fill("not implemented yet"));
+    expect(skipped).toContainEqual({ name: "places", reason: "disabled in config/app.json" });
+    expect(JSON.stringify(skipped)).not.toContain("secret-key");
+  });
+
+  test("Places enabled without its key is skipped with a clear reason, and OSM still runs", () => {
+    const config = structuredClone(loadConfig());
+    config.app.providers.places.enabled = true;
+    const { providers, skipped } = buildProviders(config, {}, db);
+    expect(providers.map((provider) => provider.name)).toEqual(["osm"]);
+    expect(skipped).toContainEqual({ name: "places", reason: "GOOGLE_PLACES_API_KEY is not set" });
   });
 
   test("skips with the right reason: disabled, missing env, or not implemented", () => {

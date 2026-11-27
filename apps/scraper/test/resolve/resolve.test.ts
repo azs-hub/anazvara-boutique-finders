@@ -10,6 +10,7 @@ import {
   type Db,
 } from "@anazvara/database";
 import { loadConfig } from "@anazvara/shared";
+import type { ChainTerm } from "../../src/resolve/chains.js";
 import { filterSightings } from "../../src/resolve/filterSightings.js";
 import { fieldsFromSightings, resolveSightings } from "../../src/resolve/resolve.js";
 
@@ -178,42 +179,94 @@ describe("resolveSightings", () => {
     expect(db.select().from(sightings).all().every((row) => row.businessId === null)).toBe(true);
   });
 
-  test("Places sightings give only the place id and Maps URL (main spec §7.1)", () => {
-    add({ name: "Villa Mor", instagram: "villamor_shop", lat: 15.6061, lng: 73.7633 });
-    add({
-      source: "places",
-      externalId: "ChIJvillamor",
-      name: "Villa Mor - The Village Shop",
-      address: "Maps address",
-      phone: "+91 11111 11111",
-      website: "https://instagram.com/villamor_shop",
-      sourceUrl: "https://maps.google.com/?cid=1",
-      lat: 15.6062,
-      lng: 73.7634,
-    });
+});
 
+describe("resolveSightings with Places sightings", () => {
+  const MAPS_URL = (id: string) => `https://www.google.com/maps/search/?api=1&query=${id}&query_place_id=${id}`;
+  // As saveSightings stores them: no name, address, phone, website or raw content.
+  const addPlaces = (externalId: string, lat: number | null, lng: number | null) =>
+    add({ source: "places", externalId, sourceUrl: MAPS_URL(externalId), lat, lng, coordsExpireAt: "2026-12-27T00:00:00.000Z" });
+
+  /** filter + resolve with this run's Maps names, as find runs them. */
+  function resolveWith(mapsNames: Map<number, string>, run = runId, terms: ChainTerm[] = []) {
+    const { decisions, summary } = filterSightings(db, ["goa"], terms, mapsNames);
+    return {
+      filter: summary,
+      resolved: resolveSightings(db, { runId: run, placeKeys: ["goa"], places, config: app.resolve, decisions, mapsNames, now: NOW }),
+    };
+  }
+  const nextRun = () => startRun(db, { command: "find", city: "goa" }).id;
+
+  test("joins an existing OSM business on its Maps name and location; only place id and Maps URL are copied", () => {
+    add({ name: "Saree Centre", lat: 15.5881957, lng: 73.8114405, address: "Market Road" });
     resolve();
+    const [saree] = allBusinesses();
 
+    const maps = addPlaces("ChIJ-saree", 15.5882, 73.81143);
+    const { resolved } = resolveWith(new Map([[maps.id, "Saree Centre"]]), nextRun());
+
+    expect(resolved).toMatchObject({ considered: 1, businessesCreated: 0, linkedToExisting: 1, joins: { high: 0, medium: 1 } });
     expect(allBusinesses()).toEqual([
       expect.objectContaining({
-        name: "Villa Mor",
-        address: null,
-        phone: null,
-        lat: 15.6061,
-        mapsPlaceId: "ChIJvillamor",
-        mapsUrl: "https://maps.google.com/?cid=1",
+        id: saree!.id,
+        name: "Saree Centre",
+        address: "Market Road",
+        lat: 15.5881957,
+        mapsPlaceId: "ChIJ-saree",
+        mapsUrl: MAPS_URL("ChIJ-saree"),
       }),
     ]);
+    expect(db.select().from(sightings).where(eq(sightings.id, maps.id)).get()).toMatchObject({ businessId: saree!.id, name: null });
   });
 
-  test("a group of only Places sightings waits: no name may be stored", () => {
-    add({ source: "places", externalId: "ChIJalone", name: "Alone", lat: 15.6, lng: 73.7 });
+  test("joins a business that already has its place id (HIGH), whatever the Maps name", () => {
+    add({ name: "Kaju Tree", lat: 15.6, lng: 73.75 });
+    resolve();
+    const [kaju] = allBusinesses();
+    db.update(businesses).set({ mapsPlaceId: "ChIJ-kaju" }).where(eq(businesses.id, kaju!.id)).run();
 
-    const summary = resolve();
+    const maps = addPlaces("ChIJ-kaju", 15.6001, 73.7501);
+    const { resolved } = resolveWith(new Map([[maps.id, "Kaju Tree Studio & Café"]]), nextRun());
 
-    expect(summary).toMatchObject({ considered: 1, businessesCreated: 0, waitingForName: 1 });
+    expect(resolved).toMatchObject({ linkedToExisting: 1, joins: { high: 1, medium: 0 }, businessesCreated: 0 });
+    expect(db.select().from(sightings).where(eq(sightings.id, maps.id)).get()?.businessId).toBe(kaju!.id);
+  });
+
+  test("a Places-only shop creates no business and waits for a name; a second resolve changes nothing", () => {
+    const maps = addPlaces("ChIJ-alone", 15.62, 73.74);
+    const names = new Map([[maps.id, "Only On Maps Boutique"]]);
+
+    const first = resolveWith(names).resolved;
+    expect(first).toMatchObject({ considered: 1, businessesCreated: 0, waitingForName: 1 });
     expect(allBusinesses()).toEqual([]);
-    expect(db.select().from(sightings).where(eq(sightings.externalId, "ChIJalone")).get()?.businessId).toBeNull();
+    const before = db.select().from(sightings).all();
+
+    const second = resolveWith(names, nextRun()).resolved;
+    expect(second).toMatchObject({ considered: 1, businessesCreated: 0, linkedToExisting: 0, merges: 0, waitingForName: 1 });
+    expect(db.select().from(sightings).all()).toEqual(before);
+  });
+
+  test("a Places sighting this run did not fetch is deferred: not dropped, not matched", () => {
+    add({ name: "Saree Centre", lat: 15.5881957, lng: 73.8114405 });
+    resolve();
+    addPlaces("ChIJ-saree", 15.5882, 73.81143);
+
+    const { filter, resolved } = resolveWith(new Map(), nextRun());
+
+    expect(filter).toMatchObject({ deferred: 1, candidates: 0, dropped: { unnamed_no_signal: 0 } });
+    expect(resolved).toMatchObject({ considered: 0, linkedToExisting: 0, waitingForName: 0 });
+  });
+
+  test("a chain on Maps is dropped by its in-memory name and logged by reason and count, without the name", () => {
+    const maps = addPlaces("ChIJ-zudio", 15.59, 73.81);
+    const terms: ChainTerm[] = [{ term: "zudio", matchType: "word", country: "IN", active: true }];
+
+    const { filter, resolved } = resolveWith(new Map([[maps.id, "Zudio Mapusa Market"]]), runId, terms);
+
+    expect(filter).toMatchObject({ dropped: { term: 1 }, placesDropped: { term: 1 }, byTerm: { "zudio (word)": 1 }, candidates: 0 });
+    expect(resolved).toMatchObject({ considered: 0, businessesCreated: 0 });
+    expect(JSON.stringify({ filter, resolved })).not.toContain("Mapusa Market");
+    expect(JSON.stringify(db.$client.prepare("select * from sightings").all())).not.toMatch(/zudio mapusa/i);
   });
 });
 
@@ -235,6 +288,7 @@ describe("fieldsFromSightings", () => {
       lng: null,
       website: null,
       instagram: null,
+      coordsExpireAt: null,
       rawJson: {},
       ...values,
     }));

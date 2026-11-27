@@ -121,6 +121,7 @@ export function withBudget(provider: Provider, guard: BudgetGuard): BudgetedProv
     name: provider.name,
     supports: provider.supports,
     ...(provider.estimateCalls && { estimateCalls: provider.estimateCalls.bind(provider) }),
+    ...(provider.planQueries && { planQueries: provider.planQueries.bind(provider) }),
     // Async so every refusal reaches the caller as a rejected promise.
     async search(query, ctx = {}) {
       // Check what costs nothing before spending budget.

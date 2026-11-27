@@ -181,6 +181,9 @@ export const sightings = sqliteTable(
     phone: text("phone"),
     website: text("website"),
     instagram: text("instagram"),
+    // When lat/lng must be deleted. Set for Places sightings, whose coordinates may be cached for at
+    // most 30 days (main spec 7.1); clearExpiredCoordinates nulls them on every run. Null: no limit.
+    coordsExpireAt: text("coords_expire_at"),
     rawJson: text("raw_json", { mode: "json" }).$type<unknown>().notNull(),
   },
   (table) => [

@@ -50,6 +50,15 @@
     "timeoutMs": 90000,
     "retryDelayMs": 30000
   },
+  "places": {
+    "endpoint": "https://places.googleapis.com/v1/places:searchText",
+    "fieldMask": ["places.id", "places.displayName", "places.location", "nextPageToken"],
+    "pageSize": 20,
+    "maxPagesPerQuery": 1,
+    "timeoutMs": 15000,
+    "retryDelayMs": 30000,
+    "coordinateTtlDays": 30
+  },
   "resolve": {
     "maxDistanceM": 25,
     "maxBranchDistanceM": 1000,

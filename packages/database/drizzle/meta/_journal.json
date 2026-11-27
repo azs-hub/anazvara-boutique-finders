@@ -36,6 +36,13 @@
       "when": 1795686722239,
       "tag": "0004_business_merges",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795753393292,
+      "tag": "0005_sighting_coords_expiry",
+      "breakpoints": true
     }
   ]
 }
