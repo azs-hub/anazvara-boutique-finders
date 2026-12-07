@@ -1,0 +1,11 @@
+# Hand-written, in the shape of a Shopify-style shop robots.txt.
+User-agent: *
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Allow: /pages/
+
+User-agent: BadBot
+Disallow: /
+
+Sitemap: https://shop.example/sitemap.xml
