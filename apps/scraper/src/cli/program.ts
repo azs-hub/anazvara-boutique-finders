@@ -5,6 +5,7 @@ import {
   runBudget,
   runConfig,
   runExportOsm,
+  runExportPlaces,
   runFind,
   runMigrate,
   runPlaces,
@@ -54,6 +55,13 @@ export function createProgram(ctx: CliContext): Command {
     .requiredOption("--location <place>", "place key, name or alias from config/places.json")
     .option("--out <file>", "output file (default output/<place>-osm.json)")
     .action((options: ExportOsmOptions) => runExportOsm(ctx, options));
+
+  program
+    .command("export-places")
+    .description("Write anonymous Places points (id, coordinates, Maps link) to a JSON file, local use only")
+    .requiredOption("--location <place>", "place key, name or alias from config/places.json")
+    .option("--out <file>", "output file (default output/<place>-places-points.json)")
+    .action((options: ExportOsmOptions) => runExportPlaces(ctx, options));
 
   const db = program.command("db").description("Database commands");
   db.command("migrate")

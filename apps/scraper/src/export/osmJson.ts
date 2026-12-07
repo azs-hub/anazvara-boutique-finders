@@ -65,7 +65,7 @@ export function osmShopsForExport(db: Db, placeKey: string): OsmShopExport[] {
   return shops.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function writeOsmShopsJson(path: string, shops: readonly OsmShopExport[]): void {
+export function writeJsonFile(path: string, data: readonly unknown[]): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(shops, null, 2)}\n`);
+  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
 }

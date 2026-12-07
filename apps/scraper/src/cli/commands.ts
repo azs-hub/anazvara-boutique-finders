@@ -35,7 +35,8 @@ import { DROP_REASONS } from "../resolve/filter.js";
 import { filterSightings, type FilterDecision, type FilterSummary } from "../resolve/filterSightings.js";
 import type { PossibleMatch } from "../resolve/cluster.js";
 import { resolveSightings, type ResolveSummary } from "../resolve/resolve.js";
-import { osmShopsForExport, writeOsmShopsJson } from "../export/osmJson.js";
+import { osmShopsForExport, writeJsonFile } from "../export/osmJson.js";
+import { placesPointsForExport } from "../export/placesPoints.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
 
@@ -447,7 +448,24 @@ export function runExportOsm(ctx: CliContext, options: ExportOsmOptions): void {
   const target = resolveFromRoot(options.out ?? `output/${place.key}-osm.json`);
   withDb(ctx, (db) => {
     const shops = osmShopsForExport(db, place.key);
-    writeOsmShopsJson(target, shops);
+    writeJsonFile(target, shops);
     ctx.out(`Wrote ${shops.length} OSM shops to ${relative(process.cwd(), target)}`);
+  });
+}
+
+/**
+ * Writes anonymous Places points (place id, coordinates, Maps link) for local viewing only.
+ * Coordinates are deleted after 30 days (main spec 7.1); Google's terms probably do not allow
+ * showing them on a non-Google map, so the file must not be published.
+ */
+export function runExportPlaces(ctx: CliContext, options: ExportOsmOptions): void {
+  const config = loadConfig(ctx.configDir);
+  const place = resolvePlace(config.places, options.location);
+  const target = resolveFromRoot(options.out ?? `output/${place.key}-places-points.json`);
+  withDb(ctx, (db) => {
+    const points = placesPointsForExport(db, place.key);
+    writeJsonFile(target, points);
+    ctx.out(`Wrote ${points.length} Places points to ${relative(process.cwd(), target)}`);
+    ctx.out("Local use only: do not publish or commit this file. Coordinates expire after 30 days.");
   });
 }
