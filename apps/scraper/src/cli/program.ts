@@ -4,11 +4,13 @@ import {
   DEFAULT_NEW_COUNT,
   runBudget,
   runConfig,
+  runExportOsm,
   runFind,
   runMigrate,
   runPlaces,
   runSeed,
   type CliContext,
+  type ExportOsmOptions,
   type FindOptions,
 } from "./commands.js";
 import { UserError } from "./errors.js";
@@ -45,6 +47,13 @@ export function createProgram(ctx: CliContext): Command {
     .command("budget")
     .description("Show API usage against daily and monthly limits")
     .action(() => runBudget(ctx));
+
+  program
+    .command("export-osm")
+    .description("Write the OSM shops of a place to a JSON file (for the Nuxt viewer)")
+    .requiredOption("--location <place>", "place key, name or alias from config/places.json")
+    .option("--out <file>", "output file (default output/<place>-osm.json)")
+    .action((options: ExportOsmOptions) => runExportOsm(ctx, options));
 
   const db = program.command("db").description("Database commands");
   db.command("migrate")

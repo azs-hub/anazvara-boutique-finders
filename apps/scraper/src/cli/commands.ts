@@ -35,6 +35,7 @@ import { DROP_REASONS } from "../resolve/filter.js";
 import { filterSightings, type FilterDecision, type FilterSummary } from "../resolve/filterSightings.js";
 import type { PossibleMatch } from "../resolve/cluster.js";
 import { resolveSightings, type ResolveSummary } from "../resolve/resolve.js";
+import { osmShopsForExport, writeOsmShopsJson } from "../export/osmJson.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
 
@@ -431,4 +432,22 @@ export function seedChains(db: Db, terms: ChainCsvRow[]): string {
 export function runSeed(ctx: CliContext): void {
   const terms = loadChainExclusions(ctx.configDir);
   withDb(ctx, (db) => ctx.out(seedChains(db, terms)));
+}
+
+export interface ExportOsmOptions {
+  location: string;
+  /** Output file; defaults to output/<place>-osm.json at the repo root. */
+  out?: string;
+}
+
+/** Writes the OSM shops of one place to a JSON file for the Nuxt viewer. No network, no Places data. */
+export function runExportOsm(ctx: CliContext, options: ExportOsmOptions): void {
+  const config = loadConfig(ctx.configDir);
+  const place = resolvePlace(config.places, options.location);
+  const target = resolveFromRoot(options.out ?? `output/${place.key}-osm.json`);
+  withDb(ctx, (db) => {
+    const shops = osmShopsForExport(db, place.key);
+    writeOsmShopsJson(target, shops);
+    ctx.out(`Wrote ${shops.length} OSM shops to ${relative(process.cwd(), target)}`);
+  });
 }
