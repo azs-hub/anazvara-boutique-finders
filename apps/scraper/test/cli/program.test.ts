@@ -37,7 +37,7 @@ describe("find (smoke)", () => {
     await run("find", "--location", "goa");
 
     expect(lines).toContain("Place: Goa (region, India) [goa]");
-    expect(lines.some((line) => line.startsWith("Searchable areas: 23 "))).toBe(true);
+    expect(lines.some((line) => line.startsWith("Searchable areas: 24 "))).toBe(true);
     expect(lines).toContain("  skipped searxng: SEARXNG_URL is not set");
     expect(lines).toContain("Active providers: osm");
 
@@ -48,7 +48,7 @@ describe("find (smoke)", () => {
       command: "find",
       city: "goa",
       params: { location: "goa", placeKey: "goa", new: 50, sources: "all" },
-      statsJson: { areas: 23, sightings: ASSAGAO_ELEMENTS.length, newBusinesses: ASSAGAO_ELEMENTS.length - 2 },
+      statsJson: { areas: 24, sightings: ASSAGAO_ELEMENTS.length, newBusinesses: ASSAGAO_ELEMENTS.length - 2 },
     });
     expect(stored?.finishedAt).not.toBeNull();
   });

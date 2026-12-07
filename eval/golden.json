@@ -1,0 +1,43 @@
+{
+  "india": {
+    "referenceStockists": [
+      {
+        "name": "Villa Mor - The Village Shop",
+        "place": "goa",
+        "locality": "Moide",
+        "placeId": "ChIJGwmvf6SVvzsRPDna69wdq2o"
+      },
+      {
+        "name": "Sacha's Shop",
+        "place": "goa",
+        "locality": "Panjim",
+        "placeId": "ChIJz0CGiY7AvzsRixqWQcPHcsk"
+      },
+      {
+        "name": "The Good Life Goa",
+        "place": "goa",
+        "locality": "Panjim",
+        "placeId": "ChIJQ2WY10nBvzsRn-ezcj-E9ns"
+      },
+      {
+        "name": "Yellow House Parra",
+        "place": "goa",
+        "locality": "Aldona",
+        "placeId": "ChIJeRiHQWHrvzsRpHT2NC9IT5M"
+      },
+      {
+        "name": "Saltylulla & Co The Shop",
+        "place": "goa",
+        "locality": "Parra",
+        "placeId": "ChIJRfrfrZjrvzsRzkYx12Fexzg"
+      },
+      {
+        "name": "Rangeela Goa",
+        "place": "goa",
+        "locality": "Assagao",
+        "placeId": "ChIJK4kd5-bBvzsR5jb4OrRGYLk"
+      }
+    ],
+    "lookAlikesNo": []
+  }
+}
