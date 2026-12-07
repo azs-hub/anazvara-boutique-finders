@@ -154,6 +154,42 @@ describe("appSchema", () => {
     }
   });
 
+  test("places: the committed field mask, tier and price agree (Enterprise, world price list)", () => {
+    const { places, providers } = app();
+    expect(places.fieldMask).toContain("places.websiteUri");
+    expect(places.tier).toBe("enterprise");
+    expect(providers.places.costPerCallUsd).toBe(places.tierCostsUsd.enterprise);
+    expect(appSchema.safeParse(app()).success).toBe(true);
+  });
+
+  test("places: rejects a field mask billed at another tier than the declared one", () => {
+    const proMask = app();
+    proMask.places.fieldMask = proMask.places.fieldMask.filter((field) => field !== "places.websiteUri");
+    const result = appSchema.safeParse(proMask);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["places", "tier"]);
+    expect(result.error?.issues[0]?.message).toContain('"pro"');
+  });
+
+  test("places: rejects a cost per call that is not the declared tier's price", () => {
+    const config = app();
+    config.providers.places.costPerCallUsd = config.places.tierCostsUsd.pro;
+    const result = appSchema.safeParse(config);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["providers", "places", "costPerCallUsd"]);
+  });
+
+  test("places: rejects a field with no known billing tier", () => {
+    const config = app();
+    config.places.fieldMask = [...config.places.fieldMask, "places.reviews"];
+    const result = appSchema.safeParse(config);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain("places.reviews");
+  });
+
   test("rejects an invalid Overpass URL or shop value", () => {
     const badUrl = app();
     badUrl.osm.overpassUrl = "not a url";

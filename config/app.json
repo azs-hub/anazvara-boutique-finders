@@ -17,7 +17,7 @@
     "places": {
       "enabled": false,
       "requiredEnv": "GOOGLE_PLACES_API_KEY",
-      "costPerCallUsd": 0.032,
+      "costPerCallUsd": 0.035,
       "dailyLimit": 160,
       "monthlyLimit": 1000
     },
@@ -62,8 +62,15 @@
       "places.id",
       "places.displayName",
       "places.location",
+      "places.websiteUri",
       "nextPageToken"
     ],
+    "tier": "enterprise",
+    "tierCostsUsd": {
+      "idsOnly": 0,
+      "pro": 0.032,
+      "enterprise": 0.035
+    },
     "pageSize": 20,
     "maxPagesPerQuery": 1,
     "timeoutMs": 15000,

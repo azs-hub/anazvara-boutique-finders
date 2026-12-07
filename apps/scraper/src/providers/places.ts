@@ -8,9 +8,10 @@ import type { Provider, ProviderContext, ProviderQuery, Sighting } from "./types
 /**
  * Google Places API (New), Text Search: one request per neighbourhood x
  * store-type wording, official API only. Returns sightings with the place id,
- * a Maps URL, coordinates and the Maps name. The name is for this run only
- * (chain check and matching in memory): saveSightings never stores it, nor
- * any other Places content (main spec 7.1).
+ * a Maps URL, coordinates, the Maps name and the shop's website. Name and
+ * website are for this run only (chain check, matching, reading the shop's own
+ * site in memory): saveSightings never stores them, nor any other Places
+ * content (main spec 7.1). Never log the website either.
  */
 
 export interface PlacesOptions {
@@ -35,6 +36,7 @@ const placeSchema = z.object({
   id: z.string().min(1),
   displayName: z.object({ text: z.string() }).optional(),
   location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
+  websiteUri: z.string().optional(),
 });
 const responseSchema = z.object({ places: z.array(placeSchema).optional(), nextPageToken: z.string().optional() });
 const errorSchema = z.object({ error: z.object({ message: z.string().optional(), status: z.string().optional() }) });
@@ -83,9 +85,10 @@ export function requestBody(query: Extract<ProviderQuery, { kind: "text" }>, opt
   };
 }
 
-/** A sighting from one result. The name rides along in memory only (see saveSightings). */
+/** A sighting from one result. Name and website ride along in memory only (see saveSightings). */
 export function toSighting(place: PlacesPlace, placeKey: string, query: string): Sighting {
   const name = place.displayName?.text.trim();
+  const website = place.websiteUri?.trim();
   return {
     source: "places",
     externalId: place.id,
@@ -93,6 +96,7 @@ export function toSighting(place: PlacesPlace, placeKey: string, query: string):
     query,
     url: mapsUrl(place.id),
     ...(name && { name }),
+    ...(website && { website }),
     ...(place.location && { lat: place.location.latitude, lng: place.location.longitude }),
     raw: {},
   };

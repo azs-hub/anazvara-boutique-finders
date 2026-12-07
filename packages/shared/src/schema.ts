@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fieldMaskTier, PLACES_TIERS } from "./placesTiers.js";
 
 export const PROVIDER_NAMES = ["osm", "searxng", "places", "exa", "tavily"] as const;
 export const PLACE_TYPES = ["city", "region", "country"] as const;
@@ -175,8 +176,15 @@ export const appSchema = z.strictObject({
   // language in markets.json (placesWording). Off unless providers.places.enabled and the key is set.
   places: z.strictObject({
     endpoint: z.url(),
-    // Fields asked for. Each field decides the billed SKU: id + displayName + location is Text Search Pro.
+    // Fields asked for. Google bills the highest tier among them (see placesTiers.ts):
+    // id + displayName + location is Pro, adding websiteUri makes it Enterprise.
     fieldMask: uniqueStrings(z.string().regex(/^(places\.[a-zA-Z]+|nextPageToken)$/, "must be a Places field")).min(1),
+    // The tier the field mask is billed at, written out so a change of tier is a visible
+    // decision. Loading fails if the field mask needs another tier.
+    tier: z.enum(PLACES_TIERS),
+    // Price per request for each tier (USD, Google's list price). providers.places.costPerCallUsd
+    // must equal the price of the declared tier.
+    tierCostsUsd: z.strictObject({ idsOnly: z.number().min(0), pro: z.number().min(0), enterprise: z.number().min(0) }),
     // Results per page (Google allows 1 to 20) and pages per query (Google returns at most 60 results).
     pageSize: z.number().int().min(1).max(20),
     maxPagesPerQuery: z.number().int().min(1).max(3),
@@ -233,6 +241,29 @@ export const appSchema = z.strictObject({
       priceMatchTolerance: z.number().min(0),
     }),
   }),
+}).superRefine(({ places, providers }, ctx) => {
+  const mask = fieldMaskTier(places.fieldMask);
+  if ("unknownFields" in mask) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["places", "fieldMask"],
+      message: `no known billing tier for ${mask.unknownFields.join(", ")}: add it to placesTiers.ts first`,
+    });
+  } else if (mask.tier !== places.tier) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["places", "tier"],
+      message: `the field mask is billed at tier "${mask.tier}", not "${places.tier}"`,
+    });
+  }
+  const price = places.tierCostsUsd[places.tier];
+  if (providers.places && providers.places.costPerCallUsd !== price) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["providers", "places", "costPerCallUsd"],
+      message: `must be ${price}, the price of tier "${places.tier}" in places.tierCostsUsd`,
+    });
+  }
 });
 
 export type Place = z.infer<typeof placeSchema>;

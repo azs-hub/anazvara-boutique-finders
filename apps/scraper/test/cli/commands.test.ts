@@ -191,6 +191,12 @@ describe("input errors", () => {
     expect(existsSync(join(dir, "test.db"))).toBe(false);
   });
 
+  test("config shows the Places tier and its price per request", () => {
+    runConfig(context());
+
+    expect(lines).toContain(`Places Text Search: tier enterprise, ${app.providers.places.costPerCallUsd} USD per request`);
+  });
+
   test("an invalid config file gives a readable ConfigError", () => {
     const configDir = join(dir, "config");
     cpSync(CONFIG_DIR, configDir, { recursive: true });

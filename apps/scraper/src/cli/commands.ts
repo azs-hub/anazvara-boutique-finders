@@ -395,6 +395,8 @@ export function runConfig(ctx: CliContext): void {
       `markets.json (${count(config.markets.length, "market")}), anazvara-profile.json`,
   );
   ctx.out(`Database: ${databasePath(ctx.env)}`);
+  const { places, providers } = config.app;
+  ctx.out(`Places Text Search: tier ${places.tier}, ${providers.places.costPerCallUsd} USD per request`);
   ctx.out("");
   printTable(ctx, ["provider", "active", "reason"], providerRows(providerStatuses(config.app, ctx.env)));
 }

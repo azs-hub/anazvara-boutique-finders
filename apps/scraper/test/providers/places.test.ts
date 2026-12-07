@@ -70,6 +70,15 @@ describe("requestBody, toSighting and mapsUrl", () => {
     expect(toSighting({ id: "ChIJx" }, "goa", "q")).not.toHaveProperty("name");
     expect(mapsUrl("a b")).toContain("query_place_id=a%20b");
   });
+
+  test("the website (Enterprise field) rides along in memory; no website, no property", () => {
+    expect(toSighting({ id: "ChIJabc", websiteUri: " https://kajutree.example/ " }, "goa", "q")).toMatchObject({
+      externalId: "ChIJabc",
+      website: "https://kajutree.example/",
+    });
+    expect(toSighting({ id: "ChIJabc" }, "goa", "q")).not.toHaveProperty("website");
+    expect(toSighting({ id: "ChIJabc", websiteUri: "  " }, "goa", "q")).not.toHaveProperty("website");
+  });
 });
 
 describe("Places provider", () => {
@@ -87,7 +96,7 @@ describe("Places provider", () => {
     expect(init.method).toBe("POST");
     const headers = new Headers(init.headers);
     expect(headers.get("x-goog-api-key")).toBe(TEST_KEY);
-    expect(headers.get("x-goog-fieldmask")).toBe("places.id,places.displayName,places.location,nextPageToken");
+    expect(headers.get("x-goog-fieldmask")).toBe("places.id,places.displayName,places.location,places.websiteUri,nextPageToken");
     expect(headers.get("user-agent")).toBe("TestAgent/1.0");
     expect(bodyOf(init)).toMatchObject({ textQuery: query.text, pageSize: 20, regionCode: "in" });
   });
