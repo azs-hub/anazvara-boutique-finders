@@ -18,8 +18,8 @@
       "enabled": false,
       "requiredEnv": "GOOGLE_PLACES_API_KEY",
       "costPerCallUsd": 0.032,
-      "dailyLimit": 300,
-      "monthlyLimit": 4900
+      "dailyLimit": 160,
+      "monthlyLimit": 1000
     },
     "exa": {
       "enabled": false,
@@ -46,13 +46,24 @@
   },
   "osm": {
     "overpassUrl": "https://overpass-api.de/api/interpreter",
-    "shopValues": ["clothes", "boutique", "fashion", "fashion_accessories", "tailor"],
+    "shopValues": [
+      "clothes",
+      "boutique",
+      "fashion",
+      "fashion_accessories",
+      "tailor"
+    ],
     "timeoutMs": 90000,
     "retryDelayMs": 30000
   },
   "places": {
     "endpoint": "https://places.googleapis.com/v1/places:searchText",
-    "fieldMask": ["places.id", "places.displayName", "places.location", "nextPageToken"],
+    "fieldMask": [
+      "places.id",
+      "places.displayName",
+      "places.location",
+      "nextPageToken"
+    ],
     "pageSize": 20,
     "maxPagesPerQuery": 1,
     "timeoutMs": 15000,
@@ -99,10 +110,22 @@
       "craftNaturalSustainable": 10,
       "contact": 5
     },
-    "signalCredit": { "yes": 1, "unknown": 0.5, "no": 0 },
+    "signalCredit": {
+      "yes": 1,
+      "unknown": 0.5,
+      "no": 0
+    },
     "thresholds": {
-      "priority": { "top": 75, "high": 60, "medium": 40, "mediumStoreUnknown": 70 },
-      "fit": { "high": 70, "medium": 45 },
+      "priority": {
+        "top": 75,
+        "high": 60,
+        "medium": 40,
+        "mediumStoreUnknown": 70
+      },
+      "fit": {
+        "high": 70,
+        "medium": 45
+      },
       "priceMatchTolerance": 0.5
     }
   }
