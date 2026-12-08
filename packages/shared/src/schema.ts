@@ -162,6 +162,11 @@ export const appSchema = z.strictObject({
     maxBytes: positiveInt,
     maxPagesPerSite: positiveInt,
   }),
+  // SearXNG forwards each search to public engines (Brave, DuckDuckGo...) that refuse a fast sender
+  // ("too many requests"). Least time between two searches, in milliseconds.
+  siteSearch: z.strictObject({
+    minDelayMs: z.number().int().min(1000),
+  }),
   // OpenStreetMap Overpass. The User-Agent is fetch.userAgent (OSM usage policy asks for one).
   osm: z.strictObject({
     overpassUrl: z.url(),

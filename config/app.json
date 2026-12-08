@@ -18,8 +18,8 @@
       "enabled": false,
       "requiredEnv": "GOOGLE_PLACES_API_KEY",
       "costPerCallUsd": 0.035,
-      "dailyLimit": 160,
-      "monthlyLimit": 1000
+      "dailyLimit": 300,
+      "monthlyLimit": 3000
     },
     "exa": {
       "enabled": false,
@@ -43,6 +43,9 @@
     "timeoutMs": 15000,
     "maxBytes": 1048576,
     "maxPagesPerSite": 4
+  },
+  "siteSearch": {
+    "minDelayMs": 6000
   },
   "osm": {
     "overpassUrl": "https://overpass-api.de/api/interpreter",

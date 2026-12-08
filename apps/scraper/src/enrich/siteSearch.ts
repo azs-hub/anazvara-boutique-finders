@@ -47,6 +47,16 @@ export function parseSearxngResults(json: unknown, limit = MAX_HITS): SearchHit[
   return hits;
 }
 
+/** "brave: too many requests" for each engine SearXNG says did not answer. Engine names only, no query. */
+export function unresponsiveEngines(json: unknown): string[] {
+  const list = typeof json === "object" && json !== null ? (json as { unresponsive_engines?: unknown }).unresponsive_engines : undefined;
+  if (!Array.isArray(list)) return [];
+  return (list as unknown[]).flatMap((entry) => {
+    if (!Array.isArray(entry) || typeof entry[0] !== "string") return [];
+    return [typeof entry[1] === "string" && entry[1] !== "" ? `${entry[0]}: ${entry[1]}` : entry[0]];
+  });
+}
+
 export interface SiteSearchOptions {
   /** SEARXNG_URL, e.g. http://localhost:8888 */
   baseUrl: string;
@@ -107,7 +117,14 @@ export function createSiteSearch(options: SiteSearchOptions): SiteSearch {
     } catch {
       throw new SiteSearchError("SearXNG did not return JSON (is the json format enabled in settings.yml?)");
     }
-    return parseSearxngResults(json);
+    const hits = parseSearxngResults(json);
+    // No result while engines refused us is a failure, not "this shop has no site": counting it as
+    // a miss would burn through hundreds of shops against engines that are blocking us.
+    const refused = unresponsiveEngines(json);
+    if (hits.length === 0 && refused.length > 0) {
+      throw new SiteSearchError(`SearXNG engines unavailable: ${refused.join(", ")}`);
+    }
+    return hits;
   }
 
   return (query, signal) => {

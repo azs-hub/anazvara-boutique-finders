@@ -300,7 +300,7 @@ function searxngFrom(config: ReturnType<typeof loadConfig>, env: Env, db: Db): S
     baseUrl,
     userAgent: config.app.fetch.userAgent,
     timeoutMs: config.app.fetch.timeoutMs,
-    minDelayMs: config.app.fetch.minDelayPerHostMs,
+    minDelayMs: config.app.siteSearch.minDelayMs,
     reserve: () => void guard.reserve("searxng"),
   });
 }

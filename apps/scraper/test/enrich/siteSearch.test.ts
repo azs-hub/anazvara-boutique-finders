@@ -5,6 +5,7 @@ import {
   createSiteSearch,
   MAX_HITS,
   parseSearxngResults,
+  unresponsiveEngines,
   SiteSearchError,
   type SiteSearchOptions,
 } from "../../src/enrich/siteSearch.js";
@@ -138,5 +139,29 @@ describe("createSiteSearch", () => {
     const { search, events } = setup({ baseUrl: "not a url" });
     await expect(search("x")).rejects.toBeInstanceOf(SiteSearchError);
     expect(events).toEqual([]);
+  });
+});
+
+describe("engines that refuse us", () => {
+  const refusing = { results: [], unresponsive_engines: [["brave", "too many requests"], ["duckduckgo", "timeout"]] };
+
+  test("unresponsiveEngines lists the engines and why, nothing else", () => {
+    expect(unresponsiveEngines(refusing)).toEqual(["brave: too many requests", "duckduckgo: timeout"]);
+    expect(unresponsiveEngines({ results: [] })).toEqual([]);
+    expect(unresponsiveEngines(null)).toEqual([]);
+  });
+
+  test("an empty answer from refusing engines is an error, so the run can stop instead of counting misses", async () => {
+    const { search } = setup({}, () => json(refusing));
+
+    await expect(search("Secret Shop Goa")).rejects.toThrow("SearXNG engines unavailable: brave: too many requests, duckduckgo: timeout");
+    await expect(search("Secret Shop Goa")).rejects.not.toThrow(/Secret Shop/);
+  });
+
+  test("results found while some engine refused are kept", async () => {
+    const answer = { ...refusing, results: [{ url: "https://a.example/", title: "A", content: "x" }] };
+    const { search } = setup({}, () => json(answer));
+
+    await expect(search("a")).resolves.toHaveLength(1);
   });
 });
