@@ -55,3 +55,21 @@ describe("nameFromTitle", () => {
     expect(nameFromTitle("Home - Welcome", "shop.example")).toBeUndefined();
   });
 });
+
+describe("page chrome is not a shop name", () => {
+  const page = (head: string) => `<html><head>${head}</head><body></body></html>`;
+
+  test("a title or og:site_name such as \"Social Media Links\" gives no name, whichever tag it comes from", () => {
+    expect(extractSiteInfo(page("<title>Social Media Links</title>"), "https://modish.example/").name).toBeNull();
+    expect(extractSiteInfo(page('<meta property="og:site_name" content="Linktree">'), "https://modish.example/").name).toBeNull();
+    expect(extractSiteInfo(page("<title>Just a moment...</title>"), "https://modish.example/").name).toBeNull();
+  });
+
+  test("the chrome part of a title is dropped and the shop name stays", () => {
+    expect(nameFromTitle("Maya Boutique | Social Media Links", "mayaboutique.example")).toBe("Maya Boutique");
+  });
+
+  test("a shop whose name only contains a similar word is kept", () => {
+    expect(extractSiteInfo(page("<title>Links Boutique</title>"), "https://links.example/").name).toBe("Links Boutique");
+  });
+});

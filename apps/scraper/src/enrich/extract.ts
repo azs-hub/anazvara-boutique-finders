@@ -28,6 +28,9 @@ const MAX_NAME_LENGTH = 80;
 const BUSINESS_TYPES = new Set(["organization", "localbusiness", "store", "clothingstore", "onlinestore", "website"]);
 // Words of title boilerplate. Deliberately short: a brand name such as "1st Look Collection" must survive.
 const GENERIC = /\b(home|homepage|welcome|official site|official website|online|shopping|buy|free shipping|new arrivals|contact us|about us)\b/i;
+// Page chrome that is never a shop name, whichever tag it comes from (JSON-LD, og:site_name, title).
+const NOT_A_NAME =
+  /\b(social media( links?)?|link ?tree|link in bio|instagram|facebook|whatsapp|log ?in|sign ?in|my account|your cart|checkout|page not found|404|untitled|just a moment|access denied|coming soon|under construction)\b/i;
 const SEPARATORS = /\s+[|\-–—:·•]\s+|\s*\|\s*/;
 const TLD_PARTS = new Set(["www", "com", "in", "co", "org", "net", "shop", "store", "online"]);
 
@@ -36,7 +39,7 @@ const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, 
 
 function usable(value: string | undefined): string | undefined {
   const text = value === undefined ? "" : squash(value);
-  return text.length > 0 && text.length <= MAX_NAME_LENGTH ? text : undefined;
+  return text.length > 0 && text.length <= MAX_NAME_LENGTH && !NOT_A_NAME.test(text) ? text : undefined;
 }
 
 /** The `name` of every Organization / LocalBusiness / Store / WebSite in the page's JSON-LD blocks. */
@@ -71,7 +74,7 @@ export function nameFromTitle(title: string, host: string): string | undefined {
   const segments = title
     .split(SEPARATORS)
     .map(squash)
-    .filter((segment) => segment.length > 0 && !GENERIC.test(segment));
+    .filter((segment) => segment.length > 0 && !GENERIC.test(segment) && !NOT_A_NAME.test(segment));
   if (segments.length === 0) return undefined;
   const hostKey = letters(host.replace(/^www\./, "").split(".").filter((part) => !TLD_PARTS.has(part)).join(""));
   const matching = segments.find((segment) => letters(segment).length >= 3 && hostKey.includes(letters(segment)));

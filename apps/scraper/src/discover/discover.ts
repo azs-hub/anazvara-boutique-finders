@@ -1,7 +1,9 @@
 import { doneQueryTexts, markQueryDone, sightings as sightingsTable, type Db } from "@anazvara/database";
 import { bboxAreas, type Place, type ProviderName } from "@anazvara/shared";
 import { and, eq } from "drizzle-orm";
+import { matchesShop } from "../enrich/matchShop.js";
 import type { SiteRead } from "../enrich/readSite.js";
+import { SiteSearchError, type SiteSearch } from "../enrich/siteSearch.js";
 import { BudgetExceededError } from "../providers/budget.js";
 import type { BudgetedProvider, ProviderQuery, Sighting } from "../providers/types.js";
 import { saveSightings, type SaveOptions } from "./saveSightings.js";
@@ -29,7 +31,20 @@ export interface DiscoverOptions extends SaveOptions {
    * The address itself is never saved (main spec 7.1).
    */
   readSite?: (url: string, signal?: AbortSignal) => Promise<SiteRead>;
+  /**
+   * With readSite: a Places shop whose own site could not be used (no website, robots.txt says no,
+   * nothing readable) is searched with SearXNG while its Maps name is still in memory. Only a hit
+   * that passes matchesShop is kept, and only that URL is stored (source: the search, not Google).
+   */
+  findSite?: {
+    search: SiteSearch;
+    sharedDomains: readonly string[];
+    minSimilarity: number;
+  };
 }
+
+/** Stop asking SearXNG after this many failures in a row (it is probably down). */
+const MAX_SEARCH_FAILURES = 3;
 
 export interface SiteStats {
   /** Sites read and saved as a website sighting. */
@@ -42,6 +57,16 @@ export interface SiteStats {
   failed: number;
   /** Places already read earlier (this run or before): not read again. */
   alreadyRead: number;
+  /** Why sites were blocked or failed, with how many each. Reasons never contain the address. */
+  reasons: Record<string, number>;
+  /** Shops searched with SearXNG (only with findSite). */
+  searched: number;
+  /** Searches that found a hit passing matchesShop. */
+  matched: number;
+  /** Searches that failed (SearXNG down, timeout). */
+  searchFailed: number;
+  /** Set when searching stopped early (budget, or SearXNG failing again and again). */
+  searchStop?: string;
 }
 
 export interface ProviderStats {
@@ -102,13 +127,19 @@ function logText(query: ProviderQuery): string | undefined {
 }
 
 /** What a shop's own site says, as a sighting joined to its Places sighting by place id. */
-export function websiteSighting(placeSighting: Sighting, read: Extract<SiteRead, { status: "read" }>): Sighting | undefined {
+export function websiteSighting(
+  placeSighting: Sighting,
+  read: Extract<SiteRead, { status: "read" }>,
+  /** The site's address, only when a search found it (never the address Google gave). */
+  foundUrl?: string,
+): Sighting | undefined {
   const { name, instagram, phone } = read.info;
   if (name === null && instagram === null && phone === null) return undefined;
   return {
     source: "website",
     externalId: placeSighting.externalId,
     placeKey: placeSighting.placeKey,
+    ...(foundUrl !== undefined && { url: foundUrl, website: foundUrl }),
     ...(name !== null && { name }),
     ...(instagram !== null && { instagram }),
     ...(phone !== null && { phone }),
@@ -131,39 +162,91 @@ function alreadyHasWebsiteSighting(db: Db, sighting: Sighting): boolean {
   );
 }
 
+interface SiteWork {
+  db: Db;
+  runId: number;
+  stats: SiteStats;
+  /** Place ids attempted in this run, so a shop that shows up in several queries is read once. */
+  tried: Set<string>;
+  readSite: NonNullable<DiscoverOptions["readSite"]>;
+  findSite?: DiscoverOptions["findSite"];
+  /** State of the search across the whole run. */
+  search: { stopped: boolean; failures: number };
+  signal: AbortSignal | undefined;
+  saveOptions: SaveOptions;
+}
+
+/** Counts one site read and saves what it says. Returns true when something was saved. */
+function takeRead(work: SiteWork, placeSighting: Sighting, read: SiteRead, foundUrl?: string): boolean {
+  const { stats } = work;
+  if (read.status !== "read") {
+    if (read.status === "blocked") stats.blocked += 1;
+    else stats.failed += 1;
+    const reason = `${foundUrl !== undefined ? "found by search, " : ""}${read.status}: ${read.reason}`;
+    stats.reasons[reason] = (stats.reasons[reason] ?? 0) + 1;
+    return false;
+  }
+  const fromSite = websiteSighting(placeSighting, read, foundUrl);
+  if (fromSite === undefined) {
+    stats.empty += 1;
+    return false;
+  }
+  saveSightings(work.db, work.runId, [fromSite], work.saveOptions);
+  stats.saved += 1;
+  return true;
+}
+
+/** Looks for the shop's own site with SearXNG and reads the first hit that is surely it. */
+async function viaSearch(work: SiteWork, sighting: Sighting, cities: readonly string[]): Promise<boolean> {
+  const { findSite, stats, search } = work;
+  if (findSite === undefined || sighting.name === undefined || search.stopped || cities.length === 0) return false;
+  stats.searched += 1;
+  let hits;
+  try {
+    hits = await findSite.search(`${sighting.name} ${cities[0]}`, work.signal);
+    search.failures = 0;
+  } catch (error) {
+    if (work.signal?.aborted) throw error;
+    if (error instanceof BudgetExceededError) {
+      search.stopped = true;
+      stats.searchStop = error.message;
+    } else if (error instanceof SiteSearchError) {
+      stats.searchFailed += 1;
+      search.failures += 1;
+      if (search.failures >= MAX_SEARCH_FAILURES) {
+        search.stopped = true;
+        stats.searchStop = `stopped after ${MAX_SEARCH_FAILURES} failed searches in a row: ${error.message}`;
+      }
+    } else throw error;
+    return false;
+  }
+  for (const hit of hits) {
+    const shop = (city: string) => ({ name: sighting.name!, city });
+    if (!cities.some((city) => matchesShop(shop(city), hit, findSite.sharedDomains, findSite.minSimilarity))) continue;
+    stats.matched += 1;
+    return takeRead(work, sighting, await work.readSite(hit.url, work.signal), hit.url);
+  }
+  return false;
+}
+
 /**
  * Reads the site of each Places sighting of one query, one at a time, and saves what it finds.
- * `tried` holds the place ids attempted in this run, so a shop that shows up in several queries
- * is read once even when its read failed.
+ * Google's own website is tried first; if it gives nothing and a search is set up, SearXNG looks
+ * for the shop by its Maps name (memory only) and city.
  */
-async function readSitesOf(
-  db: Db,
-  runId: number,
-  found: readonly Sighting[],
-  stats: SiteStats,
-  tried: Set<string>,
-  readSite: NonNullable<DiscoverOptions["readSite"]>,
-  signal: AbortSignal | undefined,
-  saveOptions: SaveOptions,
-): Promise<void> {
+async function readSitesOf(work: SiteWork, found: readonly Sighting[], cities: readonly string[]): Promise<void> {
   for (const sighting of found) {
-    if (sighting.source !== "places" || sighting.website === undefined) continue;
-    if (tried.has(sighting.externalId) || alreadyHasWebsiteSighting(db, sighting)) {
-      stats.alreadyRead += 1;
+    if (sighting.source !== "places") continue;
+    const canSearch = work.findSite !== undefined && sighting.name !== undefined;
+    if (sighting.website === undefined && !canSearch) continue;
+    if (work.tried.has(sighting.externalId) || alreadyHasWebsiteSighting(work.db, sighting)) {
+      work.stats.alreadyRead += 1;
       continue;
     }
-    tried.add(sighting.externalId);
-    const read = await readSite(sighting.website, signal);
-    if (read.status === "blocked") stats.blocked += 1;
-    else if (read.status === "failed") stats.failed += 1;
-    else {
-      const fromSite = websiteSighting(sighting, read);
-      if (fromSite === undefined) stats.empty += 1;
-      else {
-        saveSightings(db, runId, [fromSite], saveOptions);
-        stats.saved += 1;
-      }
-    }
+    work.tried.add(sighting.externalId);
+    let saved = false;
+    if (sighting.website !== undefined) saved = takeRead(work, sighting, await work.readSite(sighting.website, work.signal));
+    if (!saved) await viaSearch(work, sighting, cities);
   }
 }
 
@@ -180,9 +263,10 @@ export async function discover(
   signal?: AbortSignal,
   options: DiscoverOptions = {},
 ): Promise<DiscoverResult> {
-  const { maxQueries, resume, readSite, ...saveOptions } = options;
+  const { maxQueries, resume, readSite, findSite, ...saveOptions } = options;
   const result: DiscoverResult = { stats: [], inserted: [], mapsNames: new Map() };
   const triedSites = new Set<string>();
+  const search = { stopped: false, failures: 0 };
 
   for (const provider of providers) {
     const planned = queriesFor(provider, places, place);
@@ -213,7 +297,7 @@ export async function discover(
       return finished.get(key)!.has(text);
     };
     if (logged !== undefined) stats.queriesSkipped = 0;
-    if (readSite !== undefined) stats.sites = { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0 };
+    if (readSite !== undefined) stats.sites = { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, searchFailed: 0 };
 
     for (const query of queries) {
       const text = logText(query);
@@ -233,7 +317,12 @@ export async function discover(
         });
         // Read the shops' sites before the query counts as finished: a crash then repeats one query.
         if (readSite !== undefined && stats.sites !== undefined) {
-          await readSitesOf(db, runId, found.sightings, stats.sites, triedSites, readSite, signal, saveOptions);
+          const cities = [...new Set([query.area.name, query.area.place.name])];
+          await readSitesOf(
+            { db, runId, stats: stats.sites, tried: triedSites, readSite, findSite, search, signal, saveOptions },
+            found.sightings,
+            cities,
+          );
         }
         if (text !== undefined && tier !== undefined && logged !== undefined) {
           markQueryDone(db, { provider: provider.name, placeKey: query.area.place.key, queryText: text, tier }, runId, saveOptions.now);

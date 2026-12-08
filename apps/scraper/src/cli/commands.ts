@@ -28,6 +28,7 @@ import {
 import { discover, type ProviderStats } from "../discover/discover.js";
 import { BudgetGuard } from "../providers/budget.js";
 import { createSiteReader, type SiteReader } from "../enrich/siteReader.js";
+import { createSiteSearch, type SiteSearch } from "../enrich/siteSearch.js";
 import { buildProviders, PROVIDER_FACTORIES, type Env, type ProviderFactories } from "../providers/registry.js";
 import type { Sighting } from "../providers/types.js";
 import { CHAIN_CSV, loadChainExclusions, type ChainCsvRow } from "../resolve/chainCsv.js";
@@ -55,6 +56,8 @@ export interface CliContext {
   signal?: AbortSignal;
   /** Reads a shop site. Defaults to the real polite reader; tests give a fake one (no network). */
   siteReader?: SiteReader;
+  /** Searches SearXNG. Defaults to the real one when SEARXNG_URL is set; tests give a fake one. */
+  siteSearch?: SiteSearch;
 }
 
 // ---- Argument parsing -------------------------------------------------------
@@ -212,10 +215,16 @@ export function discoveryNotes(stats: readonly ProviderStats[]): string[] {
       notes.push(`  ${stat.provider}: ${stat.queriesSkipped} queries skipped (already done at this tier; --redo-queries sends them again)`);
     }
     const sites = stat.sites;
-    if (sites !== undefined && sites.saved + sites.empty + sites.blocked + sites.failed + sites.alreadyRead > 0) {
+    if (sites !== undefined && sites.saved + sites.empty + sites.blocked + sites.failed + sites.alreadyRead + sites.searched > 0) {
       notes.push(
         `  ${stat.provider} sites: ${sites.saved} read and saved, ${sites.empty} said nothing usable, ${sites.blocked} blocked by robots.txt, ${sites.failed} failed, ${sites.alreadyRead} already read`,
       );
+      if (sites.searched > 0) {
+        notes.push(`  ${stat.provider} search: ${sites.searched} shops searched, ${sites.matched} sites found, ${sites.searchFailed} searches failed`);
+      }
+      if (sites.searchStop !== undefined) notes.push(`  ${stat.provider} search stopped: ${sites.searchStop}`);
+      const reasons = Object.entries(sites.reasons).sort(([, a], [, b]) => b - a);
+      if (reasons.length > 0) notes.push(`    why not read: ${reasons.map(([reason, count]) => `${reason} x${count}`).join("; ")}`);
     }
   }
   return notes;
@@ -278,6 +287,20 @@ export function possibleRows(matches: readonly PossibleMatch[]): Row[] {
   return matches.map(({ a, b, reason }) => [a, b, reason]);
 }
 
+/** The real SearXNG search, or undefined when SEARXNG_URL is not set. Every request is reserved against the budget. */
+function searxngFrom(config: ReturnType<typeof loadConfig>, env: Env, db: Db): SiteSearch | undefined {
+  const baseUrl = env.SEARXNG_URL?.trim();
+  if (!baseUrl) return undefined;
+  const guard = new BudgetGuard(db, config.app.providers);
+  return createSiteSearch({
+    baseUrl,
+    userAgent: config.app.fetch.userAgent,
+    timeoutMs: config.app.fetch.timeoutMs,
+    minDelayMs: config.app.fetch.minDelayPerHostMs,
+    reserve: () => void guard.reserve("searxng"),
+  });
+}
+
 export async function runFind(ctx: CliContext, options: FindOptions): Promise<void> {
   // Check everything the user typed before touching the database.
   const target = parseNewCount(options.new);
@@ -316,6 +339,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     ctx.out(`Active providers: ${providers.map((provider) => provider.name).join(", ") || "none"}`);
     for (const { name, reason } of skipped) ctx.out(`  skipped ${name}: ${reason}`);
 
+    const siteSearch = ctx.siteSearch ?? searxngFrom(config, ctx.env, db);
     const { stats, inserted, mapsNames } = await discover(db, run.id, providers, config.places, place, ctx.signal, {
       coordinateTtlDays: config.app.places.coordinateTtlDays,
       ...(maxQueries !== undefined && { maxQueries }),
@@ -326,6 +350,9 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
         force: options.redoQueries === true,
       },
       readSite: ctx.siteReader ?? createSiteReader(config.app.fetch),
+      ...(siteSearch !== undefined && {
+        findSite: { search: siteSearch, sharedDomains: config.app.resolve.sharedDomains, minSimilarity: config.app.resolve.mergeNameSimilarity },
+      }),
     });
 
     if (stats.length > 0) {

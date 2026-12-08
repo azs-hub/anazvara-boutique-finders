@@ -509,14 +509,17 @@ describe("discoveryNotes", () => {
 
   test("says nothing when nothing was skipped or read", () => {
     expect(discoveryNotes([{ provider: "osm", ...base }])).toEqual([]);
-    expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 0, sites: { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0 } }])).toEqual([]);
+    expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 0, sites: { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, searchFailed: 0 } }])).toEqual([]);
   });
 
   test("counts skipped queries and site outcomes", () => {
-    const sites = { saved: 3, empty: 1, blocked: 2, failed: 4, alreadyRead: 5 };
+    const sites = { saved: 3, empty: 1, blocked: 2, failed: 4, alreadyRead: 5, reasons: { "blocked: robots.txt disallows": 2, "failed: HTTP 500": 4 }, searched: 6, matched: 2, searchFailed: 1, searchStop: "stopped after 3 failed searches in a row" };
     expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 7, sites }])).toEqual([
       "  places: 7 queries skipped (already done at this tier; --redo-queries sends them again)",
       "  places sites: 3 read and saved, 1 said nothing usable, 2 blocked by robots.txt, 4 failed, 5 already read",
+      "  places search: 6 shops searched, 2 sites found, 1 searches failed",
+      "  places search stopped: stopped after 3 failed searches in a row",
+      "    why not read: failed: HTTP 500 x4; blocked: robots.txt disallows x2",
     ]);
   });
 });
