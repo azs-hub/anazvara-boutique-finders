@@ -36,6 +36,7 @@ import { filterSightings, type FilterDecision, type FilterSummary } from "../res
 import type { PossibleMatch } from "../resolve/cluster.js";
 import { resolveSightings, type ResolveSummary } from "../resolve/resolve.js";
 import { osmShopsForExport, writeJsonFile } from "../export/osmJson.js";
+import { countWithContact, outreachRowsForExport, writeCsvFile } from "../export/outreachCsv.js";
 import { placesPointsForExport } from "../export/placesPoints.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
@@ -467,5 +468,21 @@ export function runExportPlaces(ctx: CliContext, options: ExportOsmOptions): voi
     writeJsonFile(target, points);
     ctx.out(`Wrote ${points.length} Places points to ${relative(process.cwd(), target)}`);
     ctx.out("Local use only: do not publish or commit this file. Coordinates expire after 30 days.");
+  });
+}
+
+/**
+ * Writes the shops of one place to a CSV for outreach: the contact fields we know, plus address, Maps
+ * link and an empty follow-up column. No network, no Places data except the Maps link (main spec 7.1).
+ */
+export function runExportOutreach(ctx: CliContext, options: ExportOsmOptions): void {
+  const config = loadConfig(ctx.configDir);
+  const place = resolvePlace(config.places, options.location);
+  const target = resolveFromRoot(options.out ?? `output/${place.key}-outreach.csv`);
+  withDb(ctx, (db) => {
+    const rows = outreachRowsForExport(db, place.key, place.name);
+    writeCsvFile(target, rows);
+    ctx.out(`Wrote ${rows.length} shops to ${relative(process.cwd(), target)}`);
+    ctx.out(`${countWithContact(rows)} of them have an Instagram, email, phone or website.`);
   });
 }

@@ -5,6 +5,7 @@ import {
   runBudget,
   runConfig,
   runExportOsm,
+  runExportOutreach,
   runExportPlaces,
   runFind,
   runMigrate,
@@ -62,6 +63,13 @@ export function createProgram(ctx: CliContext): Command {
     .requiredOption("--location <place>", "place key, name or alias from config/places.json")
     .option("--out <file>", "output file (default output/<place>-places-points.json)")
     .action((options: ExportOsmOptions) => runExportPlaces(ctx, options));
+
+  program
+    .command("export-outreach")
+    .description("Write the shops of a place to a CSV for outreach (contacts, address, Maps link)")
+    .requiredOption("--location <place>", "place key, name or alias from config/places.json")
+    .option("--out <file>", "output file (default output/<place>-outreach.csv)")
+    .action((options: ExportOsmOptions) => runExportOutreach(ctx, options));
 
   const db = program.command("db").description("Database commands");
   db.command("migrate")
