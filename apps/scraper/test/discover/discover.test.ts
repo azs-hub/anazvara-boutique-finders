@@ -191,7 +191,7 @@ describe("discover: reading the sites of Places sightings", () => {
     const { stats } = await discover(db, runId, [budgeted(placesLike({ "concept store": ["p1"] }))], config.places, place("goa"), undefined, { readSite });
 
     expect(read).toEqual(["https://p1.example/"]);
-    expect(stats[0]?.sites).toEqual({ saved: 1, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, searchFailed: 0 });
+    expect(stats[0]?.sites).toEqual({ saved: 1, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
     const rows = db.select().from(sightings).all();
     const website = rows.find((row) => row.source === "website")!;
     expect(website).toMatchObject({ externalId: "p1", placeKey: "goa", name: "Rang Studio", instagram: "rang.studio", website: null, sourceUrl: null });
@@ -210,7 +210,7 @@ describe("discover: reading the sites of Places sightings", () => {
     const { stats } = await discover(db, runId, [budgeted(placesLike({ a: ["p1"], b: ["p1", "p2"] }))], config.places, place("goa"), undefined, { readSite });
 
     expect(read).toEqual(["https://p1.example/", "https://p2.example/"]);
-    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 0, blocked: 0, failed: 2, alreadyRead: 1, reasons: { "failed: HTTP 500": 2 }, searched: 0, matched: 0, searchFailed: 0 });
+    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 0, blocked: 0, failed: 2, alreadyRead: 1, reasons: { "failed: HTTP 500": 2 }, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
   });
 
   test("a shop read in an earlier run is not read again", async () => {
@@ -235,7 +235,7 @@ describe("discover: reading the sites of Places sightings", () => {
       readSite: () => Promise.resolve(answers.shift()!),
     });
 
-    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 1, blocked: 1, failed: 0, alreadyRead: 0, reasons: { "blocked: robots.txt disallows": 1 }, searched: 0, matched: 0, searchFailed: 0 });
+    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 1, blocked: 1, failed: 0, alreadyRead: 0, reasons: { "blocked: robots.txt disallows": 1 }, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
     expect(db.select().from(sightings).all().filter((row) => row.source === "website")).toHaveLength(0);
   });
 
@@ -370,4 +370,49 @@ describe("discover: finding the site of a shop whose own site is unusable", () =
     expect(stats[0]?.sites).toMatchObject({ searched: 1 });
     expect(stats[0]?.sites?.searchStop).toMatch(/searxng: daily limit reached/);
   });
+
+  test("a shop that lives on Instagram gets its account name, never Google's spelling", async () => {
+    const search = () =>
+      Promise.resolve([
+        hitFor("https://www.instagram.com/rang.studio/", "Rang Studio (@rang.studio) • Instagram", "Sarees in Goa."),
+        hitFor("https://www.instagram.com/p/abc/", "A post"),
+      ]);
+    let reads = 0;
+    const readSite = () => {
+      reads += 1;
+      return Promise.resolve(rangRead);
+    };
+
+    const { stats } = await discover(db, runId, [budgeted(shops([{ id: "p1", name: "Rang Studio" }]))], config.places, place("goa"), undefined, options(search, readSite));
+
+    expect(reads).toBe(0);
+    expect(stats[0]?.sites).toMatchObject({ searched: 1, matched: 0, instagramFound: 1 });
+    const website = db.select().from(sightings).all().find((row) => row.source === "website")!;
+    expect(website).toMatchObject({ externalId: "p1", instagram: "rang.studio", name: "Rang Studio", website: null, sourceUrl: "https://www.instagram.com/rang.studio/" });
+  });
+
+  test("an Instagram account matched only by its handle is saved without any name", async () => {
+    const search = () => Promise.resolve([hitFor("https://www.instagram.com/rangstudio/", "Sarees & more (@rangstudio) • Instagram", "Goa")]);
+
+    await discover(db, runId, [budgeted(shops([{ id: "p1", name: "Rang Studio" }]))], config.places, place("goa"), undefined, options(search, () => Promise.resolve(rangRead)));
+
+    const website = db.select().from(sightings).all().find((row) => row.source === "website")!;
+    expect(website).toMatchObject({ instagram: "rangstudio", name: null });
+  });
+
+  test("a search that finds nothing says how close it came, with counts only", async () => {
+    const answers: SearchHit[][] = [
+      [],
+      [hitFor("https://www.justdial.com/x", "Rang Studio, Goa")],
+      [hitFor("https://other.example/", "Other Shop, Goa")],
+      [hitFor("https://rangstudio.example/", "Rang Studio | Sarees")],
+    ];
+    const search = () => Promise.resolve(answers.shift()!);
+    const list = ["a", "b", "c", "d"].map((id) => ({ id, name: "Rang Studio" }));
+
+    const { stats } = await discover(db, runId, [budgeted(shops(list))], config.places, place("goa"), undefined, options(search, () => Promise.resolve(rangRead)));
+
+    expect(stats[0]?.sites?.misses).toEqual({ "no results": 1, "shared site": 1, "name differs": 1, "city missing": 1 });
+  });
 });
+

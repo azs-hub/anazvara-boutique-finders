@@ -73,3 +73,9 @@ describe("page chrome is not a shop name", () => {
     expect(extractSiteInfo(page("<title>Links Boutique</title>"), "https://links.example/").name).toBe("Links Boutique");
   });
 });
+
+describe("entities left in a title", () => {
+  test("a double-encoded ampersand is decoded", () => {
+    expect(extractSiteInfo("<html><head><title>StyleBu &amp;amp; Couture</title></head></html>", "https://stylebu.example/").name).toBe("StyleBu & Couture");
+  });
+});

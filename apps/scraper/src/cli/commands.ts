@@ -220,7 +220,11 @@ export function discoveryNotes(stats: readonly ProviderStats[]): string[] {
         `  ${stat.provider} sites: ${sites.saved} read and saved, ${sites.empty} said nothing usable, ${sites.blocked} blocked by robots.txt, ${sites.failed} failed, ${sites.alreadyRead} already read`,
       );
       if (sites.searched > 0) {
-        notes.push(`  ${stat.provider} search: ${sites.searched} shops searched, ${sites.matched} sites found, ${sites.searchFailed} searches failed`);
+        notes.push(
+          `  ${stat.provider} search: ${sites.searched} shops searched, ${sites.matched} sites found, ${sites.instagramFound} Instagram accounts found, ${sites.searchFailed} searches failed`,
+        );
+        const misses = Object.entries(sites.misses).sort(([, a], [, b]) => b - a);
+        if (misses.length > 0) notes.push(`    nothing found because: ${misses.map(([reason, count]) => `${reason} x${count}`).join("; ")}`);
       }
       if (sites.searchStop !== undefined) notes.push(`  ${stat.provider} search stopped: ${sites.searchStop}`);
       const reasons = Object.entries(sites.reasons).sort(([, a], [, b]) => b - a);

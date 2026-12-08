@@ -34,7 +34,13 @@ const NOT_A_NAME =
 const SEPARATORS = /\s+[|\-–—:·•]\s+|\s*\|\s*/;
 const TLD_PARTS = new Set(["www", "com", "in", "co", "org", "net", "shop", "store", "online"]);
 
-const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+// Some pages double-encode ("Suits &amp;amp; Couture"), so the text still holds entities after parsing.
+const ENTITIES: Record<string, string> = { amp: "&", quot: '"', apos: "'", "#39": "'", nbsp: " " };
+const squash = (text: string) =>
+  text
+    .replace(/&(amp|quot|apos|#39|nbsp);/gi, (_, entity: string) => ENTITIES[entity.toLowerCase()] ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 function usable(value: string | undefined): string | undefined {

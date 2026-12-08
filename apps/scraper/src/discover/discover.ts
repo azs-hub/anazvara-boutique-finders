@@ -1,7 +1,7 @@
 import { doneQueryTexts, markQueryDone, sightings as sightingsTable, type Db } from "@anazvara/database";
 import { bboxAreas, type Place, type ProviderName } from "@anazvara/shared";
 import { and, eq } from "drizzle-orm";
-import { matchesShop } from "../enrich/matchShop.js";
+import { closestMiss, instagramMatch, whyNotShopSite, type MissReason } from "../enrich/matchShop.js";
 import type { SiteRead } from "../enrich/readSite.js";
 import { SiteSearchError, type SiteSearch } from "../enrich/siteSearch.js";
 import { BudgetExceededError } from "../providers/budget.js";
@@ -63,6 +63,10 @@ export interface SiteStats {
   searched: number;
   /** Searches that found a hit passing matchesShop. */
   matched: number;
+  /** Searches that found the shop's Instagram account (only the account name is kept). */
+  instagramFound: number;
+  /** For searches that found nothing: how close the best hit came (no names, only counts). */
+  misses: Record<string, number>;
   /** Searches that failed (SearXNG down, timeout). */
   searchFailed: number;
   /** Set when searching stopped early (budget, or SearXNG failing again and again). */
@@ -146,6 +150,19 @@ export function websiteSighting(
   };
 }
 
+/** A shop's Instagram account found by a search: a sighting joined to its Places sighting by place id. */
+export function instagramSighting(placeSighting: Sighting, found: { handle: string; name?: string }, profileUrl: string): Sighting {
+  return {
+    source: "website",
+    externalId: placeSighting.externalId,
+    placeKey: placeSighting.placeKey,
+    url: profileUrl,
+    instagram: found.handle,
+    ...(found.name !== undefined && { name: found.name }),
+    raw: { foundBy: "search", kind: "instagram" },
+  };
+}
+
 function alreadyHasWebsiteSighting(db: Db, sighting: Sighting): boolean {
   return (
     db
@@ -220,13 +237,34 @@ async function viaSearch(work: SiteWork, sighting: Sighting, cities: readonly st
     } else throw error;
     return false;
   }
+  const shopFor = (city: string) => ({ name: sighting.name!, city });
+  let saved = false;
+  const misses: MissReason[] = [];
   for (const hit of hits) {
-    const shop = (city: string) => ({ name: sighting.name!, city });
-    if (!cities.some((city) => matchesShop(shop(city), hit, findSite.sharedDomains, findSite.minSimilarity))) continue;
-    stats.matched += 1;
-    return takeRead(work, sighting, await work.readSite(hit.url, work.signal), hit.url);
+    const verdicts = cities.map((city) => whyNotShopSite(shopFor(city), hit, findSite.sharedDomains, findSite.minSimilarity));
+    if (verdicts.includes(undefined)) {
+      stats.matched += 1;
+      saved = takeRead(work, sighting, await work.readSite(hit.url, work.signal), hit.url);
+      break;
+    }
+    misses.push(...(verdicts as MissReason[]));
   }
-  return false;
+  // No usable site: a shop on Instagram only still gets its account name.
+  if (!saved) {
+    for (const hit of hits) {
+      const found = cities.map((city) => instagramMatch(shopFor(city), hit, findSite.minSimilarity)).find((match) => match !== undefined);
+      if (found === undefined) continue;
+      saveSightings(work.db, work.runId, [instagramSighting(sighting, found, hit.url)], work.saveOptions);
+      stats.instagramFound += 1;
+      saved = true;
+      break;
+    }
+  }
+  if (!saved) {
+    const miss = hits.length === 0 ? "no results" : (closestMiss(misses) ?? "site found but not readable");
+    stats.misses[miss] = (stats.misses[miss] ?? 0) + 1;
+  }
+  return saved;
 }
 
 /**
@@ -297,7 +335,7 @@ export async function discover(
       return finished.get(key)!.has(text);
     };
     if (logged !== undefined) stats.queriesSkipped = 0;
-    if (readSite !== undefined) stats.sites = { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, searchFailed: 0 };
+    if (readSite !== undefined) stats.sites = { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 };
 
     for (const query of queries) {
       const text = logText(query);

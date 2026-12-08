@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { BudgetExceededError } from "../../src/providers/budget.js";
 import {
   createSiteSearch,
+  MAX_HITS,
   parseSearxngResults,
   SiteSearchError,
   type SiteSearchOptions,
@@ -47,8 +48,8 @@ function setup(overrides: Partial<SiteSearchOptions> = {}, handler: (url: URL) =
 }
 
 describe("parseSearxngResults", () => {
-  test("keeps the first three usable hits, with the SearXNG content as snippet", () => {
-    const hits = parseSearxngResults(ANSWER);
+  test("keeps the usable hits up to the limit, with the SearXNG content as snippet", () => {
+    const hits = parseSearxngResults(ANSWER, 3);
     expect(hits.map((hit) => hit.url)).toEqual([
       "https://sutraboutique.example/",
       "https://www.instagram.com/sutra.boutique/",
@@ -59,6 +60,13 @@ describe("parseSearxngResults", () => {
       title: "Sutra Boutique | Handloom and linen, Assagao, Goa",
       snippet: "Sutra Boutique is a multi-brand boutique in Assagao, Goa, with handloom, linen and block print clothing.",
     });
+  });
+
+  test("looks at up to MAX_HITS results by default, skipping the ones without a web address", () => {
+    const hits = parseSearxngResults(ANSWER);
+    expect(hits.length).toBeGreaterThan(3);
+    expect(hits.length).toBeLessThanOrEqual(MAX_HITS);
+    expect(hits.every((hit) => hit.url.startsWith("http"))).toBe(true);
   });
 
   test("returns nothing for an answer that is not a result list", () => {

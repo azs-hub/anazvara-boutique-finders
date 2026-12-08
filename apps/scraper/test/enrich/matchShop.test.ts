@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { loadConfig } from "@anazvara/shared";
-import { matchesShop } from "../../src/enrich/matchShop.js";
+import { closestMiss, instagramMatch, matchesShop, whyNotShopSite } from "../../src/enrich/matchShop.js";
 import type { SearchHit } from "../../src/enrich/siteSearch.js";
 
 const shared = loadConfig().app.resolve.sharedDomains;
@@ -47,5 +47,41 @@ describe("matchesShop (rule A: strict)", () => {
     const close = hit("https://sutra-boutiqe.example/", "Sutra Boutiqe, Assagao");
     expect(matchesShop(sutra, close, shared, 0.9)).toBe(true);
     expect(matchesShop(sutra, close, shared, 0.99)).toBe(false);
+  });
+});
+
+describe("whyNotShopSite", () => {
+  test("says why, from the right site to the wrong one", () => {
+    expect(whyNotShopSite(sutra, hit("https://sutraboutique.example/", "Sutra Boutique, Assagao"), shared)).toBeUndefined();
+    expect(whyNotShopSite(sutra, hit("https://sutraboutique.example/", "Sutra Boutique"), shared)).toBe("city missing");
+    expect(whyNotShopSite(sutra, hit("https://other.example/", "Other, Assagao"), shared)).toBe("name differs");
+    expect(whyNotShopSite(sutra, hit("https://www.instagram.com/sutra/", "Sutra Boutique, Assagao"), shared)).toBe("shared site");
+    expect(whyNotShopSite({ name: "", city: "x" }, hit("https://a.example/", "a"), shared)).toBe("no name or city");
+  });
+
+  test("closestMiss picks the reason nearest to a match", () => {
+    expect(closestMiss(["shared site", "city missing", "name differs"])).toBe("city missing");
+    expect(closestMiss(["shared site", "name differs"])).toBe("name differs");
+    expect(closestMiss([])).toBeUndefined();
+  });
+});
+
+describe("instagramMatch", () => {
+  test("takes the account and the name Instagram shows when both fit", () => {
+    expect(instagramMatch(sutra, hit("https://www.instagram.com/sutra.boutique/", "Sutra Boutique (@sutra.boutique) • Instagram", "Boutique in Assagao, Goa."))).toEqual({
+      handle: "sutra.boutique",
+      name: "Sutra Boutique",
+    });
+  });
+
+  test("a match by account name alone keeps no name", () => {
+    expect(instagramMatch(sutra, hit("https://www.instagram.com/sutraboutique/", "Handloom (@sutraboutique) • Instagram", "Assagao"))).toEqual({ handle: "sutraboutique" });
+  });
+
+  test("rejects: no city, another name, a post, or another site", () => {
+    expect(instagramMatch(sutra, hit("https://www.instagram.com/sutra.boutique/", "Sutra Boutique (@sutra.boutique) • Instagram", "Fashion."))).toBeUndefined();
+    expect(instagramMatch(sutra, hit("https://www.instagram.com/other/", "Other Shop (@other) • Instagram", "Assagao"))).toBeUndefined();
+    expect(instagramMatch(sutra, hit("https://www.instagram.com/p/abc/", "Sutra Boutique, Assagao"))).toBeUndefined();
+    expect(instagramMatch(sutra, hit("https://www.facebook.com/sutra", "Sutra Boutique, Assagao"))).toBeUndefined();
   });
 });

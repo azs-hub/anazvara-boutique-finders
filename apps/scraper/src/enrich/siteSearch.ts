@@ -16,8 +16,11 @@ export interface SearchHit {
   snippet: string;
 }
 
-/** How many hits we keep per search: the first ones are the only ones worth trusting. */
-export const MAX_HITS = 3;
+/**
+ * How many hits we keep per search. Instagram, Justdial and the like often take the first places,
+ * so the shop's own site can come after them; matchesShop is strict, so a wider window is safe.
+ */
+export const MAX_HITS = 8;
 
 export class SiteSearchError extends Error {
   override name = "SiteSearchError";
