@@ -8,6 +8,7 @@ import { CONFIG_DIR, ConfigError, expandPlace, loadConfig, REPO_ROOT } from "@an
 import {
   budgetRows,
   databasePath,
+  discoveryNotes,
   discoveryRows,
   filterDetails,
   filterRows,
@@ -345,19 +346,40 @@ describe("find", () => {
     withPlaces.providers.places.enabled = true;
     writeFileSync(join(configDir, "app.json"), JSON.stringify(withPlaces));
     const placesFetch = fakeFetch(() => json(PAGE_1));
+    const sitesRead: string[] = [];
     const ctx = context({
       configDir,
       env: { DATABASE_PATH: join(dir, "test.db"), GOOGLE_PLACES_API_KEY: TEST_KEY },
       factories: { places: () => testPlaces(placesFetch.fetch).provider },
+      // No network: the shop site answers from here.
+      siteReader: (url) => {
+        sitesRead.push(url);
+        return Promise.resolve({ status: "read", info: { name: "Kaju Tree", nameSource: "title", candidates: [], instagram: null, phone: null } });
+      },
     });
 
     await runFind(ctx, { location: "goa", new: "50", sources: "places", maxQueries: "1" });
 
+    expect(sitesRead).toEqual(["https://kajutree.example/"]);
+    expect(lines).toContain("  places sites: 1 read and saved, 0 said nothing usable, 0 blocked by robots.txt, 0 failed, 0 already read");
     expect(placesFetch.requests).toHaveLength(1);
     const body = JSON.parse(placesFetch.requests[0]!.init.body as string) as { textQuery: string };
     expect(body.textQuery).toBe(`multi brand boutique in ${places.find((place) => place.key === "goa")!.neighbourhoods[0]}, Goa`);
     expect(lines).toContain(`  places: --max-queries 1: 1 of ${goaNeighbourhoods * 6} planned queries`);
     expect(row("places")?.split(/\s{2,}/).slice(0, 3)).toEqual(["places", "1/1", "1"]);
+
+    // Same command again: the query is finished at this tier, so Google is not called and the site not read.
+    lines.length = 0;
+    await runFind(ctx, { location: "goa", new: "50", sources: "places", maxQueries: "1" });
+    expect(placesFetch.requests).toHaveLength(1);
+    expect(sitesRead).toHaveLength(1);
+    expect(lines).toContain("  places: 1 queries skipped (already done at this tier; --redo-queries sends them again)");
+
+    // --redo-queries sends it again (the shop is not read twice: its site is already saved).
+    lines.length = 0;
+    await runFind(ctx, { location: "goa", new: "50", sources: "places", maxQueries: "1", redoQueries: true });
+    expect(placesFetch.requests).toHaveLength(2);
+    expect(sitesRead).toHaveLength(1);
   });
 
   test("an invalid chain-exclusions.csv stops find before a run is recorded", async () => {
@@ -478,6 +500,23 @@ describe("termDropRows", () => {
       ["Max", "max", "exact"],
       ["Zudio", "zudio", "word"],
       ["Zudio Mapusa", "zudio", "word"],
+    ]);
+  });
+});
+
+describe("discoveryNotes", () => {
+  const base = { queries: 2, plannedQueries: 2, queriesDone: 2, calls: 2, found: 5, inserted: 3, alreadySeen: 2, unnamed: 0 };
+
+  test("says nothing when nothing was skipped or read", () => {
+    expect(discoveryNotes([{ provider: "osm", ...base }])).toEqual([]);
+    expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 0, sites: { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0 } }])).toEqual([]);
+  });
+
+  test("counts skipped queries and site outcomes", () => {
+    const sites = { saved: 3, empty: 1, blocked: 2, failed: 4, alreadyRead: 5 };
+    expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 7, sites }])).toEqual([
+      "  places: 7 queries skipped (already done at this tier; --redo-queries sends them again)",
+      "  places sites: 3 read and saved, 1 said nothing usable, 2 blocked by robots.txt, 4 failed, 5 already read",
     ]);
   });
 });

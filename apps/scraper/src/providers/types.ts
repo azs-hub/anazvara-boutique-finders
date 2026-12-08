@@ -1,6 +1,7 @@
 import type { SearchArea, ProviderName } from "@anazvara/shared";
 
-export type SightingSource = ProviderName | "guide" | "manual";
+/** "website" is not a provider: it is what a shop's own site says, read for a Places sighting (its external id is that place id). */
+export type SightingSource = ProviderName | "guide" | "website" | "manual";
 
 /**
  * One raw find from one source, saved as is before matching. Providers only

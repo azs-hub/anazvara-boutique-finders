@@ -32,6 +32,7 @@ export function createProgram(ctx: CliContext): Command {
     .option("--sources <list>", `comma-separated providers (${PROVIDER_NAMES.join(", ")}); default all`)
     .option("--max-queries <n>", "send at most n of each provider's planned queries (for small checks)")
     .option("--verbose", "also list every sighting dropped by a chain term")
+    .option("--redo-queries", "send again the queries that already finished at this billing tier")
     .action((options: FindOptions) => runFind(ctx, options));
 
   program

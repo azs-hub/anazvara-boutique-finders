@@ -4,5 +4,6 @@ export * from "./coordinates.js";
 export * from "./evidence.js";
 export * from "./merges.js";
 export * from "./overrides.js";
+export * from "./queryLog.js";
 export * from "./runs.js";
 export * from "./schema.js";

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { loadConfig, findPlace, type Place } from "@anazvara/shared";
-import { openDb, sightings, startRun, type Db } from "@anazvara/database";
+import { markQueryDone, openDb, sightings, startRun, type Db } from "@anazvara/database";
 import { discover, queriesFor } from "../../src/discover/discover.js";
+import type { SiteRead } from "../../src/enrich/readSite.js";
+import type { Provider, ProviderQuery, Sighting } from "../../src/providers/types.js";
 import { BudgetGuard, withBudget } from "../../src/providers/budget.js";
 import { fakeProvider } from "../providers/fake.js";
 
@@ -94,5 +96,161 @@ describe("discover", () => {
     const osm = withBudget(fakeProvider("osm"), guard());
 
     await expect(discover(db, runId, [osm], config.places, place("goa"), AbortSignal.abort())).rejects.toThrow();
+  });
+});
+
+/** A Places-like provider: two text queries, each returning shops that come with a website. */
+function placesLike(shopsByQuery: Record<string, string[]>, failOn?: string): Provider & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    name: "places",
+    supports: ["text"],
+    calls,
+    planQueries: (areas) => Object.keys(shopsByQuery).map((text): ProviderQuery => ({ kind: "text", text, area: areas[0]! })),
+    search(query) {
+      const text = query.kind === "text" ? query.text : "";
+      calls.push(text);
+      if (text === failOn) return Promise.reject(new Error("upstream failed"));
+      const sightings: Sighting[] = shopsByQuery[text]!.map((id) => ({
+        source: "places",
+        externalId: id,
+        placeKey: query.area.place.key,
+        name: `Maps name of ${id}`,
+        website: `https://${id}.example/`,
+      }));
+      return Promise.resolve({ sightings, unnamed: 0 });
+    },
+  };
+}
+
+const rangRead: SiteRead = { status: "read", info: { name: "Rang Studio", nameSource: "title", candidates: [], instagram: "rang.studio", phone: null } };
+const nothingRead: SiteRead = { status: "read", info: { name: null, nameSource: null, candidates: [], instagram: null, phone: null } };
+const budgeted = (provider: Provider) => withBudget(provider, guard());
+const tiers = { places: "enterprise" } as const;
+
+describe("discover: resuming a sweep", () => {
+  test("a run cut after the first query repeats only the second", async () => {
+    const shops = { "concept store": ["p1"], "boutique": ["p2"] };
+    const first = placesLike(shops, "boutique");
+    await discover(db, runId, [budgeted(first)], config.places, place("goa"), undefined, { resume: { tiers, validForDays: 30 } });
+    expect(first.calls).toEqual(["concept store", "boutique"]);
+
+    const second = placesLike(shops);
+    const { stats } = await discover(db, runId, [budgeted(second)], config.places, place("goa"), undefined, {
+      resume: { tiers, validForDays: 30 },
+    });
+
+    expect(second.calls).toEqual(["boutique"]);
+    expect(stats[0]).toMatchObject({ queriesSkipped: 1, queriesDone: 1 });
+  });
+
+  test("a query finished at another tier is sent again", async () => {
+    const shops = { "concept store": ["p1"] };
+    await discover(db, runId, [budgeted(placesLike(shops))], config.places, place("goa"), undefined, { resume: { tiers: { places: "pro" }, validForDays: 30 } });
+
+    const again = placesLike(shops);
+    await discover(db, runId, [budgeted(again)], config.places, place("goa"), undefined, { resume: { tiers, validForDays: 30 } });
+
+    expect(again.calls).toEqual(["concept store"]);
+  });
+
+  test("a query finished longer ago than the validity is sent again, and force sends everything", async () => {
+    const shops = { "concept store": ["p1"] };
+    markQueryDone(db, { provider: "places", placeKey: "goa", queryText: "concept store", tier: "enterprise" }, runId, new Date("2026-10-01T00:00:00Z"));
+    const now = new Date("2026-12-08T00:00:00Z");
+
+    const old = placesLike(shops);
+    await discover(db, runId, [budgeted(old)], config.places, place("goa"), undefined, { now, resume: { tiers, validForDays: 30 } });
+    expect(old.calls).toEqual(["concept store"]);
+
+    const forced = placesLike(shops);
+    await discover(db, runId, [budgeted(forced)], config.places, place("goa"), undefined, { now, resume: { tiers, validForDays: 30, force: true } });
+    expect(forced.calls).toEqual(["concept store"]);
+  });
+
+  test("without resume nothing is skipped or logged", async () => {
+    const shops = { "concept store": ["p1"] };
+    await discover(db, runId, [budgeted(placesLike(shops))], config.places, place("goa"));
+    const again = placesLike(shops);
+    const { stats } = await discover(db, runId, [budgeted(again)], config.places, place("goa"));
+
+    expect(again.calls).toEqual(["concept store"]);
+    expect(stats[0]?.queriesSkipped).toBeUndefined();
+  });
+});
+
+describe("discover: reading the sites of Places sightings", () => {
+  test("saves what the site says as a website sighting with the place id, and never the address", async () => {
+    const read: string[] = [];
+    const readSite = (url: string) => {
+      read.push(url);
+      return Promise.resolve(rangRead);
+    };
+
+    const { stats } = await discover(db, runId, [budgeted(placesLike({ "concept store": ["p1"] }))], config.places, place("goa"), undefined, { readSite });
+
+    expect(read).toEqual(["https://p1.example/"]);
+    expect(stats[0]?.sites).toEqual({ saved: 1, empty: 0, blocked: 0, failed: 0, alreadyRead: 0 });
+    const rows = db.select().from(sightings).all();
+    const website = rows.find((row) => row.source === "website")!;
+    expect(website).toMatchObject({ externalId: "p1", placeKey: "goa", name: "Rang Studio", instagram: "rang.studio", website: null, sourceUrl: null });
+    const places = rows.find((row) => row.source === "places")!;
+    expect(places).toMatchObject({ name: null, website: null });
+    expect(JSON.stringify(rows)).not.toContain("p1.example");
+  });
+
+  test("a shop that shows up in two queries is read once, even when its read failed", async () => {
+    const read: string[] = [];
+    const readSite = (url: string): Promise<SiteRead> => {
+      read.push(url);
+      return Promise.resolve({ status: "failed", reason: "HTTP 500" });
+    };
+
+    const { stats } = await discover(db, runId, [budgeted(placesLike({ a: ["p1"], b: ["p1", "p2"] }))], config.places, place("goa"), undefined, { readSite });
+
+    expect(read).toEqual(["https://p1.example/", "https://p2.example/"]);
+    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 0, blocked: 0, failed: 2, alreadyRead: 1 });
+  });
+
+  test("a shop read in an earlier run is not read again", async () => {
+    const readSite = () => Promise.resolve(rangRead);
+    await discover(db, runId, [budgeted(placesLike({ a: ["p1"] }))], config.places, place("goa"), undefined, { readSite });
+
+    const read: string[] = [];
+    const { stats } = await discover(db, runId, [budgeted(placesLike({ a: ["p1"] }))], config.places, place("goa"), undefined, {
+      readSite: (url) => {
+        read.push(url);
+        return Promise.resolve(rangRead);
+      },
+    });
+
+    expect(read).toEqual([]);
+    expect(stats[0]?.sites).toMatchObject({ saved: 0, alreadyRead: 1 });
+  });
+
+  test("blocked sites and empty pages are counted and saved as nothing", async () => {
+    const answers: SiteRead[] = [{ status: "blocked", reason: "robots.txt disallows" }, nothingRead];
+    const { stats } = await discover(db, runId, [budgeted(placesLike({ a: ["p1", "p2"] }))], config.places, place("goa"), undefined, {
+      readSite: () => Promise.resolve(answers.shift()!),
+    });
+
+    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 1, blocked: 1, failed: 0, alreadyRead: 0 });
+    expect(db.select().from(sightings).all().filter((row) => row.source === "website")).toHaveLength(0);
+  });
+
+  test("the query is logged only after its sites were read", async () => {
+    const aborter = new AbortController();
+    const readSite = () => {
+      aborter.abort();
+      return Promise.reject(new Error("stopped"));
+    };
+
+    await expect(
+      discover(db, runId, [budgeted(placesLike({ a: ["p1"] }))], config.places, place("goa"), aborter.signal, { readSite, resume: { tiers, validForDays: 30 } }),
+    ).rejects.toThrow();
+
+    const again = placesLike({ a: ["p1"] });
+    await discover(db, runId, [budgeted(again)], config.places, place("goa"), undefined, { resume: { tiers, validForDays: 30 } });
+    expect(again.calls).toEqual(["a"]);
   });
 });

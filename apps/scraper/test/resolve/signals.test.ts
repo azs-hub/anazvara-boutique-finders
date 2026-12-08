@@ -91,6 +91,12 @@ describe("sightingSignals", () => {
     expect(signals.domains).toEqual([]);
   });
 
+  test("a website sighting's external id is the place id it was read for", () => {
+    const signals = sightingSignals(sighting({ source: "website", externalId: "ChIJabc", name: "Rang Studio" }), resolve);
+    expect(signals.placeIds).toEqual(["ChIJabc"]);
+    expect(signals.names).toEqual(["rang studio"]);
+  });
+
   test("an empty sighting has no signals", () => {
     expect(sightingSignals(sighting({}), resolve)).toEqual(EMPTY_SIGNALS);
   });

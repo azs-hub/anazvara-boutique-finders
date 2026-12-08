@@ -42,6 +42,7 @@ describe("openDb", () => {
       "overrides",
       "pages",
       "qualifications",
+      "query_log",
       "runs",
       "sightings",
     ]);

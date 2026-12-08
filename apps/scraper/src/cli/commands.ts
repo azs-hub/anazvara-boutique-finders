@@ -27,6 +27,7 @@ import {
 } from "@anazvara/shared";
 import { discover, type ProviderStats } from "../discover/discover.js";
 import { BudgetGuard } from "../providers/budget.js";
+import { createSiteReader, type SiteReader } from "../enrich/siteReader.js";
 import { buildProviders, PROVIDER_FACTORIES, type Env, type ProviderFactories } from "../providers/registry.js";
 import type { Sighting } from "../providers/types.js";
 import { CHAIN_CSV, loadChainExclusions, type ChainCsvRow } from "../resolve/chainCsv.js";
@@ -52,6 +53,8 @@ export interface CliContext {
   factories?: ProviderFactories;
   /** Aborts a running search (e.g. a cancelled job). */
   signal?: AbortSignal;
+  /** Reads a shop site. Defaults to the real polite reader; tests give a fake one (no network). */
+  siteReader?: SiteReader;
 }
 
 // ---- Argument parsing -------------------------------------------------------
@@ -182,6 +185,8 @@ export interface FindOptions {
   maxQueries?: string;
   /** Also list every sighting dropped by a chain term. */
   verbose?: boolean;
+  /** Send again the queries that already finished at this tier (default: skip them). */
+  redoQueries?: boolean;
 }
 
 export const SAMPLE_SIZE = 15;
@@ -197,6 +202,23 @@ export function discoveryRows(stats: readonly ProviderStats[]): Row[] {
     String(stat.unnamed),
     stat.error !== undefined ? "failed" : stat.budgetStop !== undefined ? "budget limit" : "ok",
   ]);
+}
+
+/** Notes under the discovery table: skipped queries and what happened to the shop sites. */
+export function discoveryNotes(stats: readonly ProviderStats[]): string[] {
+  const notes: string[] = [];
+  for (const stat of stats) {
+    if (stat.queriesSkipped !== undefined && stat.queriesSkipped > 0) {
+      notes.push(`  ${stat.provider}: ${stat.queriesSkipped} queries skipped (already done at this tier; --redo-queries sends them again)`);
+    }
+    const sites = stat.sites;
+    if (sites !== undefined && sites.saved + sites.empty + sites.blocked + sites.failed + sites.alreadyRead > 0) {
+      notes.push(
+        `  ${stat.provider} sites: ${sites.saved} read and saved, ${sites.empty} said nothing usable, ${sites.blocked} blocked by robots.txt, ${sites.failed} failed, ${sites.alreadyRead} already read`,
+      );
+    }
+  }
+  return notes;
 }
 
 /** Shown in the sample: named, and not from Places (Maps names are not printed, main spec 7.1). */
@@ -297,6 +319,13 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
     const { stats, inserted, mapsNames } = await discover(db, run.id, providers, config.places, place, ctx.signal, {
       coordinateTtlDays: config.app.places.coordinateTtlDays,
       ...(maxQueries !== undefined && { maxQueries }),
+      // A finished query stays valid as long as the coordinates it fetched (30 days, main spec 7.1).
+      resume: {
+        tiers: { places: config.app.places.tier },
+        validForDays: config.app.places.coordinateTtlDays,
+        force: options.redoQueries === true,
+      },
+      readSite: ctx.siteReader ?? createSiteReader(config.app.fetch),
     });
 
     if (stats.length > 0) {
@@ -306,6 +335,7 @@ export async function runFind(ctx: CliContext, options: FindOptions): Promise<vo
         ["provider", "queries", "calls", "found", "new", "already seen", "unnamed", "status"],
         discoveryRows(stats),
       );
+      for (const note of discoveryNotes(stats)) ctx.out(note);
       for (const stat of stats) {
         if (stat.queries < stat.plannedQueries) {
           ctx.out(`  ${stat.provider}: --max-queries ${maxQueries}: ${stat.queries} of ${stat.plannedQueries} planned queries`);
