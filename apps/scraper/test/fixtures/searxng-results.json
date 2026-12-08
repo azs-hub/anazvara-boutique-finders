@@ -1,0 +1,37 @@
+{
+  "query": "Sutra Boutique Assagao",
+  "number_of_results": 6,
+  "results": [
+    {
+      "url": "https://sutraboutique.example/",
+      "title": "Sutra Boutique | Handloom and linen, Assagao, Goa",
+      "content": "Sutra Boutique is a multi-brand boutique in Assagao, Goa, with handloom, linen and block print clothing.",
+      "engine": "duckduckgo",
+      "engines": ["duckduckgo", "bing"],
+      "score": 3.2
+    },
+    {
+      "url": "https://www.instagram.com/sutra.boutique/",
+      "title": "Sutra Boutique (@sutra.boutique) • Instagram",
+      "content": "Boutique in Assagao, Goa.",
+      "engine": "bing",
+      "engines": ["bing"],
+      "score": 1.5
+    },
+    { "url": "magnet:?xt=urn:btih:1", "title": "Not a web page", "content": "x" },
+    { "title": "A result without any URL", "content": "y" },
+    {
+      "url": "https://www.justdial.com/Goa/Sutra-Boutique-Assagao",
+      "title": "Sutra Boutique, Assagao - Justdial",
+      "content": "Ratings and reviews.",
+      "engine": "duckduckgo",
+      "engines": ["duckduckgo"],
+      "score": 1.1
+    },
+    {
+      "url": "https://other.example/",
+      "title": "A fourth valid result, past the limit",
+      "content": "z"
+    }
+  ]
+}

@@ -246,6 +246,40 @@ describe("resolveSightings with Places sightings", () => {
     expect(db.select().from(sightings).all()).toEqual(before);
   });
 
+  test("a site read for a Places sighting names the shop: one business, the Maps name is never written", () => {
+    const maps = addPlaces("ChIJ-rang", 15.62, 73.74);
+    add({ source: "website", externalId: "ChIJ-rang", name: "Rang Studio", instagram: "rang.studio", phone: "+91 98220 12345" });
+
+    const { resolved } = resolveWith(new Map([[maps.id, "Some Google Name"]]));
+
+    expect(resolved).toMatchObject({ businessesCreated: 1, waitingForName: 0 });
+    const [shop] = allBusinesses();
+    expect(shop).toMatchObject({
+      name: "Rang Studio",
+      instagram: "rang.studio",
+      phone: "+91 98220 12345",
+      mapsPlaceId: "ChIJ-rang",
+      mapsUrl: MAPS_URL("ChIJ-rang"),
+      lat: null,
+      lng: null,
+    });
+    expect(db.select().from(sightings).all().map((row) => row.businessId)).toEqual([shop!.id, shop!.id]);
+  });
+
+  test("a site read for a Places sighting joins the OSM business with the same phone", () => {
+    add({ name: "Rang", phone: "+91 98220 12345", lat: 15.62, lng: 73.74 });
+    resolve();
+    // The Google name differs, so only the site (same phone, same place id) links the two.
+    const maps = addPlaces("ChIJ-rang", 15.6201, 73.7401);
+    add({ source: "website", externalId: "ChIJ-rang", name: "Rang Studio", phone: "098220 12345" });
+
+    const { resolved } = resolveWith(new Map([[maps.id, "Totally Different Google Name"]]), nextRun());
+
+    expect(resolved).toMatchObject({ businessesCreated: 0, linkedToExisting: 2 });
+    expect(allBusinesses()).toHaveLength(1);
+    expect(allBusinesses()[0]).toMatchObject({ name: "Rang", mapsPlaceId: "ChIJ-rang" });
+  });
+
   test("a Places sighting this run did not fetch is deferred: not dropped, not matched", () => {
     add({ name: "Saree Centre", lat: 15.5881957, lng: 73.8114405 });
     resolve();

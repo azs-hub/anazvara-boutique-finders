@@ -110,7 +110,8 @@ const point = (lat: number | null, lng: number | null) => (lat !== null && lng !
 
 /**
  * Signals of one sighting. A Places sighting's external id is its Maps place
- * id. A website on instagram.com counts as an Instagram handle.
+ * id; so is the external id of a website sighting, which is how a site read for a
+ * place is joined to it. A website on instagram.com counts as an Instagram handle.
  */
 export function sightingSignals(sighting: SightingInput, config: ResolveConfig): Signals {
   const tags = tagsOf(sighting.rawJson);
@@ -125,7 +126,7 @@ export function sightingSignals(sighting: SightingInput, config: ResolveConfig):
       instagramHandle(sighting.website ?? undefined),
     ]),
     phones: phoneDigits(sighting.phone, config.phoneMatchDigits),
-    placeIds: unique([sighting.source === "places" ? sighting.externalId : undefined]),
+    placeIds: unique([sighting.source === "places" || sighting.source === "website" ? sighting.externalId : undefined]),
     addresses: unique([address]),
     houseNumbers: unique([houseNumber === undefined ? undefined : normalize(houseNumber)]),
     points: point(sighting.lat, sighting.lng),

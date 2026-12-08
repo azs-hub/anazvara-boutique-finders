@@ -29,7 +29,9 @@ export const CRM_STATUSES = [
 ] as const;
 export const FIT_LEVELS = ["high", "medium", "low", "exclude"] as const;
 export const PRIORITIES = ["top", "high", "medium", "low", "exclude"] as const;
-export const SIGHTING_SOURCES = ["osm", "places", "searxng", "exa", "tavily", "guide", "manual"] as const;
+// "website": what a shop's own site says about itself, read for a Places sighting. Its external id is that
+// Places sighting's place id, so resolve joins the two.
+export const SIGHTING_SOURCES = ["osm", "places", "searxng", "exa", "tavily", "guide", "website", "manual"] as const;
 export const EVIDENCE_SOURCES = [
   "osm",
   "places",
@@ -344,5 +346,33 @@ export const businessMerges = sqliteTable(
     index("business_merges_survivor_id_idx").on(table.survivorId),
     index("business_merges_merged_id_idx").on(table.mergedId),
     check("business_merges_confidence_check", isOneOf(table.confidence, MERGE_CONFIDENCES)),
+  ],
+);
+
+// One row per finished provider query, so a run that stopped can resume and a repeat run does not pay
+// again for a query that is already done. `tier` is the billing tier of the request ("pro",
+// "enterprise", or "none" for free providers): a query done at the Pro tier did not fetch websiteUri,
+// so it does not count as done at the Enterprise tier. One row per query and tier, kept up to date.
+export const queryLog = sqliteTable(
+  "query_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    provider: text("provider").notNull(),
+    placeKey: text("place_key").notNull(),
+    queryText: text("query_text").notNull(),
+    tier: text("tier").notNull(),
+    // The run that last finished this query.
+    runId: integer("run_id")
+      .notNull()
+      .references(() => runs.id),
+    doneAt: text("done_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("query_log_provider_place_query_tier_unique").on(
+      table.provider,
+      table.placeKey,
+      table.queryText,
+      table.tier,
+    ),
   ],
 );
