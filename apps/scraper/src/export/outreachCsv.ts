@@ -103,7 +103,7 @@ function safeCell(value: string): string {
   return /^[=+\-@\t\r]/.test(value) && !PHONE_LIKE.test(value) ? `'${value}` : value;
 }
 
-function csvCell(value: string): string {
+export function csvCell(value: string): string {
   const safe = safeCell(value);
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }

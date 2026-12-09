@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { businesses, openDb, qualifications, startRun, type Db } from "@anazvara/database";
+import type { ScoringConfig } from "@anazvara/scoring";
+import { saveSightings } from "../../src/discover/saveSightings.js";
+import { priorityCsv, priorityRowsForExport } from "../../src/export/priorityCsv.js";
+import { FACT_NAMES, PROMPT_VERSION, unknownFacts, type Facts } from "../../src/qualify/facts.js";
+
+const scoring: ScoringConfig = {
+  weights: { women: 20, multiBrand: 20, independent: 10, aesthetic: 20, price: 15, craftNaturalSustainable: 10, contact: 5 },
+  signalCredit: { yes: 1, unknown: 0.5, no: 0 },
+  thresholds: { fit: { high: 70, medium: 45 } },
+};
+
+let db: Db;
+let runId: number;
+
+beforeEach(() => {
+  db = openDb(":memory:");
+  runId = startRun(db, { command: "find", city: "goa" }).id;
+});
+afterEach(() => {
+  db.$client.close();
+});
+
+function addShop(name: string, fields: Partial<typeof businesses.$inferInsert> = {}, facts?: Partial<Facts>, textSufficient = true): number {
+  const id = db.insert(businesses).values({ name, firstSeenRun: runId, updatedAt: "2026-12-09", ...fields }).returning({ id: businesses.id }).get().id;
+  const { ids } = saveSightings(db, runId, [{ source: "osm", externalId: name, placeKey: "goa", name, raw: {} }]);
+  db.$client.prepare("UPDATE sightings SET business_id = ? WHERE id = ?").run(id, ids[0]);
+  if (facts !== undefined) {
+    db.insert(qualifications)
+      .values({
+        businessId: id,
+        model: "m",
+        json: { promptVersion: PROMPT_VERSION, textHash: "h", textSufficient, facts: { ...unknownFacts(), ...facts }, downgraded: [] },
+        createdAt: "2026-12-09",
+      })
+      .run();
+  }
+  return id;
+}
+const yes = (quote: string) => ({ answer: "yes" as const, quote });
+const no = (quote: string) => ({ answer: "no" as const, quote });
+
+describe("priorityRowsForExport", () => {
+  test("orders A, B, C, then the shops to check with Instagram first; leaves out chains and unreachable shops", () => {
+    addShop("Beta", { instagram: "beta" }, { multiBrand: yes("many designers"), womenswearOrLifestyle: no("men only") });
+    addShop("Alpha", { instagram: "alpha" }, { multiBrand: yes("designers"), womenswearOrLifestyle: yes("women"), craftOrEthical: yes("handmade"), chainOrSingleBrand: no("independent") });
+    addShop("Gamma", { instagram: "gamma" }, { womenswearOrLifestyle: no("men only"), multiBrand: no("one brand"), craftOrEthical: no("mass produced") });
+    addShop("PhoneOnly", { phone: "+91 98220 12345" });
+    addShop("InstaOnly", { instagram: "insta" });
+    addShop("Nobody");
+    addShop("Chain", { instagram: "chain" }, { chainOrSingleBrand: yes("franchise") });
+
+    const rows = priorityRowsForExport(db, "goa", "Goa", scoring);
+    expect(rows.map((row) => [row.name, row.tier])).toEqual([
+      ["Alpha", "A"],
+      ["Beta", "B"],
+      ["Gamma", "C"],
+      ["InstaOnly", "To check"],
+      ["PhoneOnly", "To check"],
+    ]);
+  });
+
+  test("a shop whose text was too short is to check, with no score", () => {
+    addShop("Short", { phone: "+91 1" }, {}, false);
+    const [row] = priorityRowsForExport(db, "goa", "Goa", scoring);
+    expect(row).toMatchObject({ tier: "To check", score: null });
+  });
+});
+
+describe("priorityCsv", () => {
+  test("writes ranks, an empty score for shops to check, and the quotes in Why", () => {
+    addShop("Alpha", { instagram: "alpha" }, { multiBrand: yes("many designers") });
+    addShop("Check", { instagram: "check" });
+    const lines = priorityCsv(priorityRowsForExport(db, "goa", "Goa", scoring)).split("\r\n");
+    expect(lines[0]).toBe("﻿Rank,Tier,Score,Name,City,Instagram,Email,Phone,Website,Why,Google Maps,Follow-up");
+    expect(lines[1]).toMatch(/^1,[ABC],[\d.]+,Alpha,Goa,alpha,.*multiBrand: yes ""many designers""/);
+    expect(lines[2]).toMatch(/^2,To check,,Check,Goa,check,/);
+    expect(FACT_NAMES.length).toBe(5);
+  });
+});

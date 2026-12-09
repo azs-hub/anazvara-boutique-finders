@@ -7,6 +7,7 @@ import {
   runExportOsm,
   runExportOutreach,
   runExportPlaces,
+  runExportPriorities,
   runFind,
   runMigrate,
   runPlaces,
@@ -81,6 +82,13 @@ export function createProgram(ctx: CliContext): Command {
     .option("--limit <n>", "ask about at most n shops (answers already saved are free)")
     .option("--business <id>", "only this business id")
     .action((options: QualifyOptions) => runQualify(ctx, options));
+
+  program
+    .command("export-priorities")
+    .description("Write the ranked CSV of a place: tiers A, B, C by score, then shops to check by hand")
+    .requiredOption("--location <place>", "place key, name or alias from config/places.json")
+    .option("--out <file>", "output file (default output/<place>-priorities.csv)")
+    .action((options: ExportOsmOptions) => runExportPriorities(ctx, options));
 
   const db = program.command("db").description("Database commands");
   db.command("migrate")

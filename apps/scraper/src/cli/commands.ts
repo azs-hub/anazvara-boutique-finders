@@ -39,6 +39,7 @@ import type { PossibleMatch } from "../resolve/cluster.js";
 import { resolveSightings, type ResolveSummary } from "../resolve/resolve.js";
 import { osmShopsForExport, writeJsonFile } from "../export/osmJson.js";
 import { countWithContact, outreachRowsForExport, writeCsvFile } from "../export/outreachCsv.js";
+import { priorityRowsForExport, writePriorityCsv } from "../export/priorityCsv.js";
 import { placesPointsForExport } from "../export/placesPoints.js";
 import { createOllamaChat, type OllamaChat } from "../enrich/ollama.js";
 import { FACT_NAMES } from "../qualify/facts.js";
@@ -609,5 +610,20 @@ export async function runQualify(ctx: CliContext, options: QualifyOptions): Prom
       }
       if (downgraded.length > 0) ctx.out(`  quote not found in the text, so unknown: ${downgraded.join(", ")}`);
     }
+  });
+}
+
+/** Writes the ranked CSV: tiers A, B, C by score, then shops to check by hand. Reads saved answers only. */
+export function runExportPriorities(ctx: CliContext, options: ExportOsmOptions): void {
+  const config = loadConfig(ctx.configDir);
+  const place = resolvePlace(config.places, options.location);
+  const target = resolveFromRoot(options.out ?? `output/${place.key}-priorities.csv`);
+  withDb(ctx, (db) => {
+    const rows = priorityRowsForExport(db, place.key, place.name, config.app.scoring);
+    writePriorityCsv(target, rows);
+    const count = (tier: string) => rows.filter((row) => row.tier === tier).length;
+    ctx.out(`Wrote ${rows.length} shops to ${relative(process.cwd(), target)}`);
+    ctx.out(`A: ${count("A")}, B: ${count("B")}, C: ${count("C")}, to check by hand: ${count("To check")}`);
+    ctx.out("Chains, souvenir shops and shops with no way to reach them are left out. Run `qualify` first to fill the tiers.");
   });
 }
