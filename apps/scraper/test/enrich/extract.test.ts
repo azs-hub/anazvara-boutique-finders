@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { extractSiteInfo, nameFromTitle } from "../../src/enrich/extract.js";
+import { extractSiteInfo, MAX_TEXT_LENGTH, nameFromTitle } from "../../src/enrich/extract.js";
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/sites/${name}`, import.meta.url), "utf8");
 
@@ -22,7 +22,7 @@ describe("extractSiteInfo", () => {
   test("broken JSON-LD is ignored; the title gives the name and a post link is not an Instagram profile", () => {
     const info = extractSiteInfo(fixture("shop-title-only.html"), "https://coastal.example/");
 
-    expect(info).toEqual({
+    expect(info).toMatchObject({
       name: "Coastal Lifestyle Boutique",
       nameSource: "title",
       candidates: [{ source: "title", value: "Coastal Lifestyle Boutique" }],
@@ -32,7 +32,7 @@ describe("extractSiteInfo", () => {
   });
 
   test("a page with only boilerplate gives no name, and a too-short phone is ignored", () => {
-    expect(extractSiteInfo(fixture("shop-empty.html"), "https://x.example/")).toEqual({
+    expect(extractSiteInfo(fixture("shop-empty.html"), "https://x.example/")).toMatchObject({
       name: null,
       nameSource: null,
       candidates: [],
@@ -77,5 +77,40 @@ describe("page chrome is not a shop name", () => {
 describe("entities left in a title", () => {
   test("a double-encoded ampersand is decoded", () => {
     expect(extractSiteInfo("<html><head><title>StyleBu &amp;amp; Couture</title></head></html>", "https://stylebu.example/").name).toBe("StyleBu & Couture");
+  });
+});
+
+describe("page text", () => {
+  const html = (body: string, head = "") => `<html><head>${head}</head><body>${body}</body></html>`;
+
+  test("is the meta description, then the visible words, without scripts, styles and menus", () => {
+    const info = extractSiteInfo(
+      html(
+        '<nav>Home About</nav><script>var x = 1;</script><style>p{color:red}</style><h1>Rang</h1><p>Block print dresses.</p><p>By artisans in Goa.</p>',
+        '<meta name="description" content="Slow fashion in Goa">',
+      ),
+      "https://rang.example/",
+    );
+
+    expect(info.text).toBe("Slow fashion in Goa\nRang Block print dresses. By artisans in Goa.");
+  });
+
+  test("uses the main content when the page has one", () => {
+    const info = extractSiteInfo(html("<div>Cookie banner</div><main><p>Curated linen.</p></main><footer>Footer</footer>"), "https://rang.example/");
+
+    expect(info.text).toBe("Curated linen.");
+  });
+
+  test("is cut at a word near the limit", () => {
+    const long = Array.from({ length: 2000 }, () => "word").join(" ");
+    const text = extractSiteInfo(html(`<p>${long}</p>`), "https://rang.example/").text!;
+
+    expect(text.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
+    expect(text.length).toBeGreaterThan(MAX_TEXT_LENGTH - 10);
+    expect(text.endsWith("word")).toBe(true);
+  });
+
+  test("a page with no words gives an empty text", () => {
+    expect(extractSiteInfo(html(""), "https://rang.example/").text).toBe("");
   });
 });

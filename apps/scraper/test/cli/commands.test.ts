@@ -354,14 +354,14 @@ describe("find", () => {
       // No network: the shop site answers from here.
       siteReader: (url) => {
         sitesRead.push(url);
-        return Promise.resolve({ status: "read", info: { name: "Kaju Tree", nameSource: "title", candidates: [], instagram: null, phone: null } });
+        return Promise.resolve({ status: "read", info: { name: "Kaju Tree", nameSource: "title", candidates: [], instagram: null, phone: null, text: "Cashew crafts." } });
       },
     });
 
     await runFind(ctx, { location: "goa", new: "50", sources: "places", maxQueries: "1" });
 
     expect(sitesRead).toEqual(["https://kajutree.example/"]);
-    expect(lines).toContain("  places sites: 1 read and saved, 0 said nothing usable, 0 blocked by robots.txt, 0 failed, 0 already read");
+    expect(lines).toContain("  places sites: 1 read and saved, 0 read again for their text, 0 said nothing usable, 0 blocked by robots.txt, 0 failed, 0 already read");
     expect(placesFetch.requests).toHaveLength(1);
     const body = JSON.parse(placesFetch.requests[0]!.init.body as string) as { textQuery: string };
     expect(body.textQuery).toBe(`multi brand boutique in ${places.find((place) => place.key === "goa")!.neighbourhoods[0]}, Goa`);
@@ -509,14 +509,14 @@ describe("discoveryNotes", () => {
 
   test("says nothing when nothing was skipped or read", () => {
     expect(discoveryNotes([{ provider: "osm", ...base }])).toEqual([]);
-    expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 0, sites: { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 } }])).toEqual([]);
+    expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 0, sites: { saved: 0, refreshed: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 } }])).toEqual([]);
   });
 
   test("counts skipped queries and site outcomes", () => {
-    const sites = { saved: 3, empty: 1, blocked: 2, failed: 4, alreadyRead: 5, reasons: { "blocked: robots.txt disallows": 2, "failed: HTTP 500": 4 }, searched: 6, matched: 2, instagramFound: 3, misses: { "name differs": 1 }, searchFailed: 1, searchStop: "stopped after 3 failed searches in a row" };
+    const sites = { saved: 3, refreshed: 0, empty: 1, blocked: 2, failed: 4, alreadyRead: 5, reasons: { "blocked: robots.txt disallows": 2, "failed: HTTP 500": 4 }, searched: 6, matched: 2, instagramFound: 3, misses: { "name differs": 1 }, searchFailed: 1, searchStop: "stopped after 3 failed searches in a row" };
     expect(discoveryNotes([{ provider: "places", ...base, queriesSkipped: 7, sites }])).toEqual([
       "  places: 7 queries skipped (already done at this tier; --redo-queries sends them again)",
-      "  places sites: 3 read and saved, 1 said nothing usable, 2 blocked by robots.txt, 4 failed, 5 already read",
+      "  places sites: 3 read and saved, 0 read again for their text, 1 said nothing usable, 2 blocked by robots.txt, 4 failed, 5 already read",
       "  places search: 6 shops searched, 2 sites found, 3 Instagram accounts found, 1 searches failed",
       "    nothing found because: name differs x1",
       "  places search stopped: stopped after 3 failed searches in a row",

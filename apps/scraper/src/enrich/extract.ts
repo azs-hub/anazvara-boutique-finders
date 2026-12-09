@@ -22,7 +22,16 @@ export interface SiteInfo {
   candidates: NameCandidate[];
   instagram: string | null;
   phone: string | null;
+  /**
+   * What the page says, for judging the shop later: the meta description, then the visible text
+   * (main content when the page has one), at most MAX_TEXT_LENGTH characters. Only the shop's own
+   * words, so it may be stored (decision 2026-12-07).
+   */
+  text?: string;
 }
+
+/** About 1,000 words: enough to tell a curated boutique from a souvenir stall, small enough to store. */
+export const MAX_TEXT_LENGTH = 4000;
 
 const MAX_NAME_LENGTH = 80;
 const BUSINESS_TYPES = new Set(["organization", "localbusiness", "store", "clothingstore", "onlinestore", "website"]);
@@ -109,6 +118,22 @@ function firstPhone($: CheerioAPI): string | null {
   return null;
 }
 
+/** The page's own words: meta description first, then the main (or whole) body without scripts and menus. */
+export function pageText($: CheerioAPI): string {
+  const description = squash($('meta[name="description"]').attr("content") ?? $('meta[property="og:description"]').attr("content") ?? "");
+  const body = $("main").length > 0 ? $("main").first() : $("body").first();
+  const clone = body.clone();
+  clone.find("script, style, noscript, svg, iframe, nav, template").remove();
+  // Block elements end a sentence: "Home" then "About" must not become "HomeAbout".
+  clone.find("p, li, h1, h2, h3, h4, h5, h6, div, br, section, tr").after(" ");
+  const visible = squash(clone.text());
+  const text = [description, visible].filter((part) => part !== "").join("\n");
+  if (text.length <= MAX_TEXT_LENGTH) return text;
+  const cut = text.slice(0, MAX_TEXT_LENGTH);
+  const space = cut.lastIndexOf(" ");
+  return (space > MAX_TEXT_LENGTH * 0.8 ? cut.slice(0, space) : cut).trimEnd();
+}
+
 export function extractSiteInfo(html: string, pageUrl: string): SiteInfo {
   const $ = load(html);
   let host = "";
@@ -132,5 +157,6 @@ export function extractSiteInfo(html: string, pageUrl: string): SiteInfo {
     candidates,
     instagram: firstInstagram($),
     phone: firstPhone($),
+    text: pageText($),
   };
 }

@@ -124,7 +124,8 @@ function placesLike(shopsByQuery: Record<string, string[]>, failOn?: string): Pr
   };
 }
 
-const rangRead: SiteRead = { status: "read", info: { name: "Rang Studio", nameSource: "title", candidates: [], instagram: "rang.studio", phone: null } };
+const RANG_TEXT = "Handwoven sarees and block print dresses by local artisans.";
+const rangRead: SiteRead = { status: "read", info: { name: "Rang Studio", nameSource: "title", candidates: [], instagram: "rang.studio", phone: null, text: RANG_TEXT } };
 const nothingRead: SiteRead = { status: "read", info: { name: null, nameSource: null, candidates: [], instagram: null, phone: null } };
 const budgeted = (provider: Provider) => withBudget(provider, guard());
 const tiers = { places: "enterprise" } as const;
@@ -191,7 +192,7 @@ describe("discover: reading the sites of Places sightings", () => {
     const { stats } = await discover(db, runId, [budgeted(placesLike({ "concept store": ["p1"] }))], config.places, place("goa"), undefined, { readSite });
 
     expect(read).toEqual(["https://p1.example/"]);
-    expect(stats[0]?.sites).toEqual({ saved: 1, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
+    expect(stats[0]?.sites).toEqual({ saved: 1, refreshed: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
     const rows = db.select().from(sightings).all();
     const website = rows.find((row) => row.source === "website")!;
     expect(website).toMatchObject({ externalId: "p1", placeKey: "goa", name: "Rang Studio", instagram: "rang.studio", website: null, sourceUrl: null });
@@ -210,7 +211,7 @@ describe("discover: reading the sites of Places sightings", () => {
     const { stats } = await discover(db, runId, [budgeted(placesLike({ a: ["p1"], b: ["p1", "p2"] }))], config.places, place("goa"), undefined, { readSite });
 
     expect(read).toEqual(["https://p1.example/", "https://p2.example/"]);
-    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 0, blocked: 0, failed: 2, alreadyRead: 1, reasons: { "failed: HTTP 500": 2 }, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
+    expect(stats[0]?.sites).toEqual({ saved: 0, refreshed: 0, empty: 0, blocked: 0, failed: 2, alreadyRead: 1, reasons: { "failed: HTTP 500": 2 }, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
   });
 
   test("a shop read in an earlier run is not read again", async () => {
@@ -235,7 +236,7 @@ describe("discover: reading the sites of Places sightings", () => {
       readSite: () => Promise.resolve(answers.shift()!),
     });
 
-    expect(stats[0]?.sites).toEqual({ saved: 0, empty: 1, blocked: 1, failed: 0, alreadyRead: 0, reasons: { "blocked: robots.txt disallows": 1 }, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
+    expect(stats[0]?.sites).toEqual({ saved: 0, refreshed: 0, empty: 1, blocked: 1, failed: 0, alreadyRead: 0, reasons: { "blocked: robots.txt disallows": 1 }, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 });
     expect(db.select().from(sightings).all().filter((row) => row.source === "website")).toHaveLength(0);
   });
 
@@ -413,6 +414,30 @@ describe("discover: finding the site of a shop whose own site is unusable", () =
     const { stats } = await discover(db, runId, [budgeted(shops(list))], config.places, place("goa"), undefined, options(search, () => Promise.resolve(rangRead)));
 
     expect(stats[0]?.sites?.misses).toEqual({ "no results": 1, "shared site": 1, "name differs": 1, "city missing": 1 });
+  });
+
+  test("the page text is kept in the website sighting, and only there", async () => {
+    await discover(db, runId, [budgeted(placesLike({ a: ["p1"] }))], config.places, place("goa"), undefined, { readSite: () => Promise.resolve(rangRead) });
+
+    const rows = db.select().from(sightings).all();
+    expect(rows.find((row) => row.source === "website")?.rawJson).toEqual({ text: RANG_TEXT });
+    expect(rows.find((row) => row.source === "places")?.rawJson).toEqual({});
+  });
+
+  test("a website sighting saved before text was kept is read again and only gets its text", async () => {
+    const oldRead: SiteRead = { status: "read", info: { name: "Rang Studio", nameSource: "title", candidates: [], instagram: "rang.studio", phone: null } };
+    await discover(db, runId, [budgeted(placesLike({ a: ["p1"] }))], config.places, place("goa"), undefined, { readSite: () => Promise.resolve(oldRead) });
+    expect(db.select().from(sightings).all().find((row) => row.source === "website")?.rawJson).toEqual({});
+
+    const { stats } = await discover(db, runId, [budgeted(placesLike({ a: ["p1"] }))], config.places, place("goa"), undefined, { readSite: () => Promise.resolve(rangRead) });
+
+    expect(stats[0]?.sites).toMatchObject({ saved: 0, refreshed: 1, alreadyRead: 0 });
+    const websites = db.select().from(sightings).all().filter((row) => row.source === "website");
+    expect(websites).toHaveLength(1);
+    expect(websites[0]).toMatchObject({ name: "Rang Studio", instagram: "rang.studio", rawJson: { text: RANG_TEXT } });
+
+    const third = await discover(db, runId, [budgeted(placesLike({ a: ["p1"] }))], config.places, place("goa"), undefined, { readSite: () => Promise.resolve(rangRead) });
+    expect(third.stats[0]?.sites).toMatchObject({ refreshed: 0, alreadyRead: 1 });
   });
 });
 

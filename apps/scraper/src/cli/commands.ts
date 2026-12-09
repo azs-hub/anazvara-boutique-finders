@@ -215,9 +215,9 @@ export function discoveryNotes(stats: readonly ProviderStats[]): string[] {
       notes.push(`  ${stat.provider}: ${stat.queriesSkipped} queries skipped (already done at this tier; --redo-queries sends them again)`);
     }
     const sites = stat.sites;
-    if (sites !== undefined && sites.saved + sites.empty + sites.blocked + sites.failed + sites.alreadyRead + sites.searched > 0) {
+    if (sites !== undefined && sites.saved + sites.refreshed + sites.empty + sites.blocked + sites.failed + sites.alreadyRead + sites.searched > 0) {
       notes.push(
-        `  ${stat.provider} sites: ${sites.saved} read and saved, ${sites.empty} said nothing usable, ${sites.blocked} blocked by robots.txt, ${sites.failed} failed, ${sites.alreadyRead} already read`,
+        `  ${stat.provider} sites: ${sites.saved} read and saved, ${sites.refreshed} read again for their text, ${sites.empty} said nothing usable, ${sites.blocked} blocked by robots.txt, ${sites.failed} failed, ${sites.alreadyRead} already read`,
       );
       if (sites.searched > 0) {
         notes.push(

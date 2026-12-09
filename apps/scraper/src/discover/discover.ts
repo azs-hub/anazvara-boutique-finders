@@ -49,6 +49,8 @@ const MAX_SEARCH_FAILURES = 3;
 export interface SiteStats {
   /** Sites read and saved as a website sighting. */
   saved: number;
+  /** Sites read again to keep their text, for a website sighting saved before text was kept. */
+  refreshed: number;
   /** Sites read that said nothing usable (no name, Instagram or phone). */
   empty: number;
   /** Sites skipped: robots.txt said no. */
@@ -137,12 +139,13 @@ export function websiteSighting(
   /** The site's address, only when a search found it (never the address Google gave). */
   foundUrl?: string,
 ): Sighting | undefined {
-  const { name, instagram, phone } = read.info;
+  const { name, instagram, phone, text } = read.info;
   if (name === null && instagram === null && phone === null) return undefined;
   return {
     source: "website",
     externalId: placeSighting.externalId,
     placeKey: placeSighting.placeKey,
+    ...(text !== undefined && text !== "" && { raw: { text } }),
     ...(foundUrl !== undefined && { url: foundUrl, website: foundUrl }),
     ...(name !== null && { name }),
     ...(instagram !== null && { instagram }),
@@ -163,20 +166,30 @@ export function instagramSighting(placeSighting: Sighting, found: { handle: stri
   };
 }
 
-function alreadyHasWebsiteSighting(db: Db, sighting: Sighting): boolean {
-  return (
-    db
-      .select({ id: sightingsTable.id })
-      .from(sightingsTable)
-      .where(
-        and(
-          eq(sightingsTable.source, "website"),
-          eq(sightingsTable.externalId, sighting.externalId),
-          eq(sightingsTable.placeKey, sighting.placeKey),
-        ),
-      )
-      .get() !== undefined
-  );
+/** The stored website sighting of a place, with its raw JSON, or undefined. */
+function websiteRow(db: Db, sighting: Sighting): { id: number; raw: Record<string, unknown> } | undefined {
+  const row = db
+    .select({ id: sightingsTable.id, raw: sightingsTable.rawJson })
+    .from(sightingsTable)
+    .where(
+      and(
+        eq(sightingsTable.source, "website"),
+        eq(sightingsTable.externalId, sighting.externalId),
+        eq(sightingsTable.placeKey, sighting.placeKey),
+      ),
+    )
+    .get();
+  if (row === undefined) return undefined;
+  return { id: row.id, raw: typeof row.raw === "object" && row.raw !== null ? (row.raw as Record<string, unknown>) : {} };
+}
+
+/**
+ * Whether a place needs no more reading: its site was read with its text kept, or what we know is
+ * an Instagram account (there is no text to keep). A row from before text was kept is read again.
+ */
+function finishedRead(db: Db, sighting: Sighting): boolean {
+  const row = websiteRow(db, sighting);
+  return row !== undefined && (typeof row.raw.text === "string" || row.raw.kind === "instagram");
 }
 
 interface SiteWork {
@@ -207,6 +220,19 @@ function takeRead(work: SiteWork, placeSighting: Sighting, read: SiteRead, found
   if (fromSite === undefined) {
     stats.empty += 1;
     return false;
+  }
+  // A website sighting from before text was kept only gets its text (the rest was kept as first read).
+  const earlier = websiteRow(work.db, placeSighting);
+  if (earlier !== undefined) {
+    if (fromSite.raw !== undefined) {
+      work.db
+        .update(sightingsTable)
+        .set({ rawJson: { ...earlier.raw, ...(fromSite.raw as Record<string, unknown>) } })
+        .where(eq(sightingsTable.id, earlier.id))
+        .run();
+    }
+    stats.refreshed += 1;
+    return true;
   }
   saveSightings(work.db, work.runId, [fromSite], work.saveOptions);
   stats.saved += 1;
@@ -277,7 +303,7 @@ async function readSitesOf(work: SiteWork, found: readonly Sighting[], cities: r
     if (sighting.source !== "places") continue;
     const canSearch = work.findSite !== undefined && sighting.name !== undefined;
     if (sighting.website === undefined && !canSearch) continue;
-    if (work.tried.has(sighting.externalId) || alreadyHasWebsiteSighting(work.db, sighting)) {
+    if (work.tried.has(sighting.externalId) || finishedRead(work.db, sighting)) {
       work.stats.alreadyRead += 1;
       continue;
     }
@@ -335,7 +361,7 @@ export async function discover(
       return finished.get(key)!.has(text);
     };
     if (logged !== undefined) stats.queriesSkipped = 0;
-    if (readSite !== undefined) stats.sites = { saved: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 };
+    if (readSite !== undefined) stats.sites = { saved: 0, refreshed: 0, empty: 0, blocked: 0, failed: 0, alreadyRead: 0, reasons: {}, searched: 0, matched: 0, instagramFound: 0, misses: {}, searchFailed: 0 };
 
     for (const query of queries) {
       const text = logText(query);
