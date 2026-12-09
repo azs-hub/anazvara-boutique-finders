@@ -595,9 +595,10 @@ export async function runQualify(ctx: CliContext, options: QualifyOptions): Prom
     });
     const count = (outcome: string) => results.filter((result) => result.outcome === outcome).length;
     ctx.out(
-      `${results.length} shops: ${count("asked")} asked, ${count("cached")} already answered, ${count("no text")} without site text, ${count("failed")} failed`,
+      `${results.length} shops: ${count("asked")} asked, ${count("cached")} already answered, ${count("not asked")} not asked (over --limit), ${count("no text")} without site text, ${count("failed")} failed`,
     );
     for (const result of results) {
+      if (result.outcome === "no text" || result.outcome === "not asked") continue;
       if (result.qualification === undefined) {
         ctx.out(`\n#${result.businessId} ${result.name}: ${result.outcome}${result.error === undefined ? "" : ` (${result.error})`}`);
         continue;

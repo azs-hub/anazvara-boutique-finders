@@ -76,6 +76,7 @@ describe("qualifyBusinesses", () => {
       ["NoText", "no text"],
       ["A", "failed"],
       ["B", "asked"],
+      ["C", "not asked"],
     ]);
   });
 });

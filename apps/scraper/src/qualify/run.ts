@@ -15,7 +15,7 @@ export interface QualifyOptions {
   now?: Date;
 }
 
-export type QualifyOutcome = "asked" | "cached" | "no text" | "failed";
+export type QualifyOutcome = "asked" | "cached" | "no text" | "not asked" | "failed";
 
 export interface QualifiedBusiness {
   businessId: number;
@@ -83,8 +83,11 @@ export async function qualifyBusinesses(db: Db, options: QualifyOptions): Promis
       results.push({ businessId: id, name, outcome: "cached", qualification: cached });
       continue;
     }
-    if (options.limit !== undefined && asked >= options.limit) break;
     if (options.signal?.aborted) break;
+    if (options.limit !== undefined && asked >= options.limit) {
+      results.push({ businessId: id, name, outcome: "not asked" });
+      continue;
+    }
     asked += 1;
     try {
       const qualification = await qualifyText(text, options.chat, options.signal);

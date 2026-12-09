@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ChatMessage, OllamaChat } from "../enrich/ollama.js";
 
 /** Bump when the prompt or the facts change: older answers are then asked again. */
-export const PROMPT_VERSION = 1;
+export const PROMPT_VERSION = 2;
 /** Below this many characters a homepage says too little to judge (often a JavaScript-only site). */
 export const MIN_TEXT_LENGTH = 200;
 
@@ -63,8 +63,9 @@ export function buildMessages(text: string): ChatMessage[] {
       content:
         "You read the text of a shop website and answer questions about the shop. " +
         "Use only the text. Answer yes, no or unknown (unknown when the text does not say). " +
-        "For yes or no, give a short quote copied exactly from the text; for unknown leave the quote empty. " +
-        "Never invent a quote.",
+        "For yes or no, give a short quote copied exactly from the text that says it directly; for unknown leave the quote empty. " +
+        "Never invent a quote. Do not use copyright lines, menus, slogans or greetings as a quote. " +
+        "If the text only hints at the answer, answer unknown.",
     },
     { role: "user", content: `Questions:\n${questions}\n\nWebsite text:\n"""\n${text}\n"""` },
   ];
