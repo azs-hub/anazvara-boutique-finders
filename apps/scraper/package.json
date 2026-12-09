@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@anazvara/database": "workspace:*",
+    "@anazvara/scoring": "workspace:*",
     "@anazvara/shared": "workspace:*",
     "cheerio": "1.2.0",
     "commander": "^15.0.0",

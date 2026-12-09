@@ -1,0 +1,55 @@
+import { describe, expect, test } from "vitest";
+import type { ScoringConfig } from "@anazvara/scoring";
+import { assessShop, hasContact, signalsFrom } from "../../src/qualify/assess.js";
+import { PROMPT_VERSION, unknownFacts, type Facts, type Qualification } from "../../src/qualify/facts.js";
+
+const scoring: ScoringConfig = {
+  weights: { women: 20, multiBrand: 20, independent: 10, aesthetic: 20, price: 15, craftNaturalSustainable: 10, contact: 5 },
+  signalCredit: { yes: 1, unknown: 0.5, no: 0 },
+  thresholds: { fit: { high: 70, medium: 45 } },
+};
+
+function qualification(overrides: Partial<Facts> = {}, textSufficient = true): Qualification {
+  return { promptVersion: PROMPT_VERSION, textHash: "h", textSufficient, facts: { ...unknownFacts(), ...overrides }, downgraded: [] };
+}
+const yes = { answer: "yes" as const, quote: "q" };
+const no = { answer: "no" as const, quote: "q" };
+
+describe("assessShop", () => {
+  test("scores a shop with judged text", () => {
+    const facts = { multiBrand: yes, womenswearOrLifestyle: yes, craftOrEthical: yes, chainOrSingleBrand: no };
+    const result = assessShop(qualification(facts), { instagram: "bloom" }, scoring);
+    expect(result).toMatchObject({ kind: "scored", fit: "high", excludedBy: [] });
+  });
+
+  test("excludes a chain, from the chain-or-single-brand fact", () => {
+    expect(assessShop(qualification({ chainOrSingleBrand: yes }), { instagram: "x" }, scoring)).toMatchObject({
+      kind: "scored",
+      fit: "exclude",
+      excludedBy: ["chain"],
+    });
+  });
+
+  test("keeps a shop without usable text for review when it has a contact, Instagram flagged", () => {
+    expect(assessShop(undefined, { instagram: "@bloom" }, scoring)).toEqual({ kind: "review", hasInstagram: true });
+    expect(assessShop(qualification({}, false), { phone: "+91 98220 12345" }, scoring)).toEqual({ kind: "review", hasInstagram: false });
+  });
+
+  test("drops a shop with neither text nor contact", () => {
+    expect(assessShop(undefined, { instagram: " ", phone: null }, scoring)).toEqual({ kind: "no contact" });
+  });
+});
+
+describe("signalsFrom", () => {
+  test("inverts chain into independent and leaves aesthetic and price unknown", () => {
+    const signals = signalsFrom(qualification({ chainOrSingleBrand: no }), {});
+    expect(signals).toMatchObject({ independent: "yes", chain: "no", aesthetic: "unknown", price: "unknown", hasContact: false });
+    expect(signalsFrom(qualification({ chainOrSingleBrand: yes }), {}).independent).toBe("no");
+    expect(signalsFrom(qualification(), {}).independent).toBe("unknown");
+  });
+});
+
+test("hasContact ignores blanks", () => {
+  expect(hasContact({ email: "a@b.c" })).toBe(true);
+  expect(hasContact({ website: "  " })).toBe(false);
+});
