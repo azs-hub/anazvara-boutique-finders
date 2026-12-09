@@ -10,10 +10,12 @@ import {
   runFind,
   runMigrate,
   runPlaces,
+  runQualify,
   runSeed,
   type CliContext,
   type ExportOsmOptions,
   type FindOptions,
+  type QualifyOptions,
 } from "./commands.js";
 import { UserError } from "./errors.js";
 
@@ -71,6 +73,14 @@ export function createProgram(ctx: CliContext): Command {
     .requiredOption("--location <place>", "place key, name or alias from config/places.json")
     .option("--out <file>", "output file (default output/<place>-outreach.csv)")
     .action((options: ExportOsmOptions) => runExportOutreach(ctx, options));
+
+  program
+    .command("qualify")
+    .description("Ask Ollama about the site text of each shop (multi-brand? craft? ...) and show the facts with quotes")
+    .requiredOption("--location <place>", "place key, name or alias from config/places.json")
+    .option("--limit <n>", "ask about at most n shops (answers already saved are free)")
+    .option("--business <id>", "only this business id")
+    .action((options: QualifyOptions) => runQualify(ctx, options));
 
   const db = program.command("db").description("Database commands");
   db.command("migrate")

@@ -40,6 +40,9 @@ import { resolveSightings, type ResolveSummary } from "../resolve/resolve.js";
 import { osmShopsForExport, writeJsonFile } from "../export/osmJson.js";
 import { countWithContact, outreachRowsForExport, writeCsvFile } from "../export/outreachCsv.js";
 import { placesPointsForExport } from "../export/placesPoints.js";
+import { createOllamaChat, type OllamaChat } from "../enrich/ollama.js";
+import { FACT_NAMES } from "../qualify/facts.js";
+import { qualifyBusinesses } from "../qualify/run.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
 
@@ -58,6 +61,8 @@ export interface CliContext {
   siteReader?: SiteReader;
   /** Searches SearXNG. Defaults to the real one when SEARXNG_URL is set; tests give a fake one. */
   siteSearch?: SiteSearch;
+  /** Talks to Ollama. Defaults to the real one (OLLAMA_HOST, OLLAMA_MODEL); tests give a fake one. */
+  ollamaChat?: OllamaChat;
 }
 
 // ---- Argument parsing -------------------------------------------------------
@@ -545,5 +550,64 @@ export function runExportOutreach(ctx: CliContext, options: ExportOsmOptions): v
     writeCsvFile(target, rows);
     ctx.out(`Wrote ${rows.length} shops to ${relative(process.cwd(), target)}`);
     ctx.out(`${countWithContact(rows)} of them have an Instagram, email, phone or website.`);
+  });
+}
+
+export interface QualifyOptions {
+  location: string;
+  limit?: string;
+  business?: string;
+}
+
+const DEFAULT_OLLAMA_HOST = "http://localhost:11434";
+
+function wholeNumber(value: string | undefined, flag: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (!/^\d+$/.test(value.trim()) || Number(value) < 1) throw new UserError(`${flag} must be a whole number of at least 1, got "${value}"`);
+  return Number(value);
+}
+
+/** Asks Ollama about the site text of each shop and prints the facts with their quotes. */
+export async function runQualify(ctx: CliContext, options: QualifyOptions): Promise<void> {
+  const config = loadConfig(ctx.configDir);
+  const place = resolvePlace(config.places, options.location);
+  const model = ctx.env.OLLAMA_MODEL?.trim() ?? "";
+  if (model === "" && ctx.ollamaChat === undefined) throw new UserError("OLLAMA_MODEL is empty. Set it in .env (e.g. qwen3.5:9b).");
+  const chat =
+    ctx.ollamaChat ??
+    createOllamaChat({
+      host: ctx.env.OLLAMA_HOST?.trim() || DEFAULT_OLLAMA_HOST,
+      model,
+      temperature: config.app.llm.temperature,
+      timeoutMs: config.app.llm.timeoutMs,
+    });
+  const limit = wholeNumber(options.limit, "--limit");
+  const businessId = wholeNumber(options.business, "--business");
+  await withDbAsync(ctx, async (db) => {
+    const results = await qualifyBusinesses(db, {
+      placeKey: place.key,
+      model: model || "fake",
+      chat,
+      ...(limit === undefined ? {} : { limit }),
+      ...(businessId === undefined ? {} : { businessId }),
+      ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
+    });
+    const count = (outcome: string) => results.filter((result) => result.outcome === outcome).length;
+    ctx.out(
+      `${results.length} shops: ${count("asked")} asked, ${count("cached")} already answered, ${count("no text")} without site text, ${count("failed")} failed`,
+    );
+    for (const result of results) {
+      if (result.qualification === undefined) {
+        ctx.out(`\n#${result.businessId} ${result.name}: ${result.outcome}${result.error === undefined ? "" : ` (${result.error})`}`);
+        continue;
+      }
+      const { facts, textSufficient, downgraded } = result.qualification;
+      ctx.out(`\n#${result.businessId} ${result.name} (${result.outcome})${textSufficient ? "" : " - text too short, nothing judged"}`);
+      for (const name of FACT_NAMES) {
+        const fact = facts[name];
+        ctx.out(`  ${name}: ${fact.answer}${fact.quote === "" ? "" : ` - "${fact.quote}"`}`);
+      }
+      if (downgraded.length > 0) ctx.out(`  quote not found in the text, so unknown: ${downgraded.join(", ")}`);
+    }
   });
 }
