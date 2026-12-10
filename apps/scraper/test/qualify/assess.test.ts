@@ -6,6 +6,8 @@ import { PROMPT_VERSION, unknownFacts, type Facts, type Qualification } from "..
 const scoring: ScoringConfig = {
   weights: { women: 20, multiBrand: 20, independent: 10, aesthetic: 20, price: 15, craftNaturalSustainable: 10, contact: 5 },
   signalCredit: { yes: 1, unknown: 0.5, no: 0 },
+  proofRequired: ["multiBrand"],
+  highRequires: ["multiBrand"],
   thresholds: { fit: { high: 70, medium: 45 } },
 };
 

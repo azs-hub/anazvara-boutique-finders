@@ -24,6 +24,10 @@ export interface ShopSignals {
 export interface ScoringConfig {
   weights: Record<Criterion, number>;
   signalCredit: Record<Answer, number>;
+  /** Criteria where "unknown" earns no points. */
+  proofRequired: readonly Criterion[];
+  /** Criteria that must be "yes" for fit high. */
+  highRequires: readonly Criterion[];
   thresholds: { fit: { high: number; medium: number } };
 }
 
@@ -52,6 +56,10 @@ export interface ShopScore {
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 
+function creditFor(criterion: Criterion, answer: Answer, config: ScoringConfig): number {
+  return answer === "unknown" && config.proofRequired.includes(criterion) ? 0 : config.signalCredit[answer];
+}
+
 export function scoreShop(signals: ShopSignals, config: ScoringConfig): ShopScore {
   const answers: Record<Criterion, Answer> = {
     women: signals.womenswear,
@@ -65,7 +73,7 @@ export function scoreShop(signals: ShopSignals, config: ScoringConfig): ShopScor
   const breakdown = CRITERIA.map((criterion) => ({
     criterion,
     answer: answers[criterion],
-    points: round1(config.weights[criterion] * config.signalCredit[answers[criterion]]),
+    points: round1(config.weights[criterion] * creditFor(criterion, answers[criterion], config)),
     max: config.weights[criterion],
   }));
   const raw = round1(breakdown.reduce((sum, item) => sum + item.points, 0));
@@ -76,5 +84,7 @@ export function scoreShop(signals: ShopSignals, config: ScoringConfig): ShopScor
   const score = flags.length > 0 ? Math.min(raw, FLAGGED_SCORE_CAP) : raw;
 
   const { high, medium } = config.thresholds.fit;
-  return { score, fit: score >= high ? "high" : score >= medium ? "medium" : "low", flags, breakdown };
+  const proven = config.highRequires.every((criterion) => answers[criterion] === "yes");
+  const fit = score >= high && proven ? "high" : score >= medium ? "medium" : "low";
+  return { score, fit, flags, breakdown };
 }

@@ -135,6 +135,8 @@ const providerSchema = z
     "a paid provider must name the API key it requires in requiredEnv",
   );
 
+const CRITERIA = ["women", "multiBrand", "independent", "aesthetic", "price", "craftNaturalSustainable", "contact"] as const;
+
 const weightsSchema = z
   .strictObject({
     women: z.number().min(0),
@@ -236,6 +238,10 @@ export const appSchema = z.strictObject({
   scoring: z.strictObject({
     weights: weightsSchema,
     signalCredit: z.strictObject({ yes: unitInterval, unknown: unitInterval, no: unitInterval }),
+    // Criteria where "unknown" earns no points: no proof, no credit (e.g. multiBrand).
+    proofRequired: z.array(z.enum(CRITERIA)),
+    // Criteria that must be "yes" for fit high: a shop without them stays at medium at best.
+    highRequires: z.array(z.enum(CRITERIA)),
     thresholds: z.strictObject({
       priority: z
         .strictObject({ top: score, high: score, medium: score, mediumStoreUnknown: score })
