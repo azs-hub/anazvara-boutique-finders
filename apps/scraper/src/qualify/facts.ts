@@ -3,15 +3,23 @@ import { z } from "zod";
 import type { ChatMessage, OllamaChat } from "../enrich/ollama.js";
 
 /** Bump when the prompt or the facts change: older answers are then asked again. */
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
 /** Below this many characters a homepage says too little to judge (often a JavaScript-only site). */
 export const MIN_TEXT_LENGTH = 200;
 
 /** Facts we ask about. Each is judged from the site text only; the tier is computed later by our rules. */
-export const FACT_NAMES = ["multiBrand", "chainOrSingleBrand", "womenswearOrLifestyle", "craftOrEthical", "touristSouvenir"] as const;
+export const FACT_NAMES = [
+  "sellsFashionOrLifestyle",
+  "multiBrand",
+  "chainOrSingleBrand",
+  "womenswearOrLifestyle",
+  "craftOrEthical",
+  "touristSouvenir",
+] as const;
 export type FactName = (typeof FACT_NAMES)[number];
 
 const FACT_QUESTIONS: Record<FactName, string> = {
+  sellsFashionOrLifestyle: "Is it a shop that sells clothing, accessories, jewellery, textiles or home and lifestyle goods to customers (not a restaurant, salon, studio, directory or news site)?",
   multiBrand: "Does the shop sell several brands or designers made by other people (a multi-brand boutique or concept store)?",
   chainOrSingleBrand: "Is it a chain, a franchise, or a shop selling only its own single brand?",
   womenswearOrLifestyle: "Does it sell womenswear, or a fashion and lifestyle mix?",
@@ -62,8 +70,8 @@ export function buildMessages(text: string): ChatMessage[] {
       role: "system",
       content:
         "You read the text of a shop website and answer questions about the shop. " +
-        "Use only the text. Answer yes, no or unknown (unknown when the text does not say). " +
-        "For yes or no, give a short quote copied exactly from the text that says it directly; for unknown leave the quote empty. " +
+        "Use only the text. Answer yes only when the text says it directly; otherwise answer unknown. " +
+        "For yes, give a short quote copied exactly from the text that says it directly; for unknown leave the quote empty. " +
         "Never invent a quote. Do not use copyright lines, menus, slogans or greetings as a quote. " +
         "If the text only hints at the answer, answer unknown.",
     },
@@ -72,8 +80,9 @@ export function buildMessages(text: string): ChatMessage[] {
 }
 
 /**
- * Checks the model answer. Pure function. A "yes" or "no" without a quote found in the text
- * is not trusted: a small model can make up a quote, so it becomes "unknown".
+ * Checks the model answer. Pure function. Only a "yes" with a quote found in the text is kept: a small
+ * model can make up a quote. A "no" is never kept (it said nothing useful in the first real run), so
+ * it becomes "unknown": the text not saying something is not proof that it is false.
  */
 export function checkAnswer(raw: unknown, text: string): { facts: Facts; downgraded: FactName[] } {
   const parsed = answerSchema.parse(raw);
@@ -82,7 +91,7 @@ export function checkAnswer(raw: unknown, text: string): { facts: Facts; downgra
   const downgraded: FactName[] = [];
   for (const name of FACT_NAMES) {
     const { answer, quote } = parsed[name];
-    if (answer === "unknown") continue;
+    if (answer !== "yes") continue;
     const needle = squashed(quote);
     if (needle.length >= 3 && haystack.includes(needle)) facts[name] = { answer, quote: quote.trim() };
     else downgraded.push(name);

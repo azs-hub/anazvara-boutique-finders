@@ -12,8 +12,12 @@ export interface ShopContact {
 export type Assessment =
   /** Site text was judged by Ollama and the rules gave a score. */
   | ({ kind: "scored" } & ShopScore)
-  /** No usable site text, but a way to reach the shop: kept for a human look. Instagram ones first. */
-  | { kind: "review"; hasInstagram: boolean }
+  /**
+   * Kept for a human look, with a way to reach the shop. Instagram ones first.
+   * "no site text": nothing usable to judge. "no sign of goods": text judged, but nothing says it sells
+   * clothing, accessories or lifestyle goods (a bakery, a tattoo studio, a directory...).
+   */
+  | { kind: "review"; hasInstagram: boolean; reason: "no site text" | "no sign of goods" }
   /** No usable site text and no way to reach the shop. */
   | { kind: "no contact" };
 
@@ -48,8 +52,12 @@ export function signalsFrom(qualification: Qualification, contact: ShopContact):
 
 /** Pure decision for one shop. Without judged text there is no score, only "review" or "no contact". */
 export function assessShop(qualification: Qualification | undefined, contact: ShopContact, scoring: ScoringConfig): Assessment {
+  const hasInstagram = present(contact.instagram);
   if (qualification === undefined || !qualification.textSufficient) {
-    return hasContact(contact) ? { kind: "review", hasInstagram: present(contact.instagram) } : { kind: "no contact" };
+    return hasContact(contact) ? { kind: "review", hasInstagram, reason: "no site text" } : { kind: "no contact" };
+  }
+  if (qualification.facts.sellsFashionOrLifestyle.answer !== "yes") {
+    return hasContact(contact) ? { kind: "review", hasInstagram, reason: "no sign of goods" } : { kind: "no contact" };
   }
   return { kind: "scored", ...scoreShop(signalsFrom(qualification, contact), scoring) };
 }

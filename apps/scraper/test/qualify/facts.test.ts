@@ -25,8 +25,10 @@ describe("checkAnswer", () => {
     expect(downgraded).toEqual(["multiBrand"]);
   });
 
-  test("turns a no without a quote into unknown", () => {
-    expect(checkAnswer(answer({ touristSouvenir: { answer: "no", quote: "" } }), TEXT).facts.touristSouvenir.answer).toBe("unknown");
+  test("turns a no into unknown, even with a quote that is in the text", () => {
+    const { facts, downgraded } = checkAnswer(answer({ touristSouvenir: { answer: "no", quote: "handmade block-print dresses" } }), TEXT);
+    expect(facts.touristSouvenir).toEqual({ answer: "unknown", quote: "" });
+    expect(downgraded).toEqual([]);
   });
 
   test("rejects an answer that does not follow the schema", () => {

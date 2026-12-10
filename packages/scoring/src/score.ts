@@ -16,7 +16,7 @@ export interface ShopSignals {
   craftNaturalSustainable: Answer;
   /** True when we hold an Instagram, email, phone or website for the shop. */
   hasContact: boolean;
-  /** Red flags from the brand profile: when "yes", the shop is excluded. */
+  /** Red flags from the brand profile. A "yes" flags the shop and caps its score; it is never dropped. */
   chain: Answer;
   souvenir: Answer;
 }
@@ -30,8 +30,8 @@ export interface ScoringConfig {
 export const CRITERIA = ["women", "multiBrand", "independent", "aesthetic", "price", "craftNaturalSustainable", "contact"] as const;
 export type Criterion = (typeof CRITERIA)[number];
 
-/** Highest score an excluded shop can keep. It stays in the data, but never reaches fit high or medium. */
-export const EXCLUDED_SCORE_CAP = 30;
+/** Highest score a flagged shop can keep, so it never reaches fit high or medium. A person still sees it. */
+export const FLAGGED_SCORE_CAP = 30;
 
 export interface CriterionResult {
   criterion: Criterion;
@@ -40,13 +40,13 @@ export interface CriterionResult {
   max: number;
 }
 
-export type ScoredFit = "high" | "medium" | "low" | "exclude";
+export type ScoredFit = "high" | "medium" | "low";
 
 export interface ShopScore {
   score: number;
   fit: ScoredFit;
-  /** Why the shop is excluded ("chain", "souvenir"), empty otherwise. */
-  excludedBy: ("chain" | "souvenir")[];
+  /** Red flags found ("chain", "souvenir"), empty otherwise. The score is capped when there is one. */
+  flags: ("chain" | "souvenir")[];
   breakdown: CriterionResult[];
 }
 
@@ -70,11 +70,11 @@ export function scoreShop(signals: ShopSignals, config: ScoringConfig): ShopScor
   }));
   const raw = round1(breakdown.reduce((sum, item) => sum + item.points, 0));
 
-  const excludedBy: ("chain" | "souvenir")[] = [];
-  if (signals.chain === "yes") excludedBy.push("chain");
-  if (signals.souvenir === "yes") excludedBy.push("souvenir");
-  if (excludedBy.length > 0) return { score: Math.min(raw, EXCLUDED_SCORE_CAP), fit: "exclude", excludedBy, breakdown };
+  const flags: ("chain" | "souvenir")[] = [];
+  if (signals.chain === "yes") flags.push("chain");
+  if (signals.souvenir === "yes") flags.push("souvenir");
+  const score = flags.length > 0 ? Math.min(raw, FLAGGED_SCORE_CAP) : raw;
 
   const { high, medium } = config.thresholds.fit;
-  return { score: raw, fit: raw >= high ? "high" : raw >= medium ? "medium" : "low", excludedBy, breakdown };
+  return { score, fit: score >= high ? "high" : score >= medium ? "medium" : "low", flags, breakdown };
 }

@@ -24,6 +24,8 @@ export interface PriorityRow {
   mapsUrl: string;
   /** Sorting only, not written. */
   hasInstagram: boolean;
+  /** Sorting only: for "To check", shops with no text come before shops whose text shows no goods. */
+  noGoods: boolean;
 }
 
 export const PRIORITY_HEADERS = [
@@ -49,19 +51,22 @@ const clip = (quote: string): string => (quote.length > MAX_QUOTE ? `${quote.sli
 /** A short sentence a person can check: what the site said (with quotes), and what is still unknown. */
 export function whyText(assessment: Assessment, qualification: Qualification | undefined): string {
   if (assessment.kind === "review") {
-    return assessment.hasInstagram ? "No site text; Instagram available, check by hand" : "No site text; contact available, check by hand";
+    const what = assessment.reason === "no site text" ? "No site text" : "Site text shows no clothing or lifestyle goods";
+    return `${what}; ${assessment.hasInstagram ? "Instagram available" : "contact available"}, check by hand`;
   }
   if (assessment.kind === "no contact" || qualification === undefined) return "";
   const said = FACT_NAMES.filter((name) => qualification.facts[name].answer !== "unknown").map(
     (name) => `${name}: ${qualification.facts[name].answer} "${clip(qualification.facts[name].quote)}"`,
   );
   const unknown = assessment.kind === "scored" ? assessment.breakdown.filter((item) => item.answer === "unknown").map((item) => item.criterion) : [];
-  return [...said, ...(unknown.length > 0 ? [`unknown: ${unknown.join(", ")}`] : [])].join("; ");
+  const flags = assessment.kind === "scored" ? assessment.flags : [];
+  const warning = flags.length > 0 ? [`FLAG possible ${flags.join(" and ")} (score capped at 30, check by hand)`] : [];
+  return [...warning, ...said, ...(unknown.length > 0 ? [`unknown: ${unknown.join(", ")}`] : [])].join("; ");
 }
 
 function tierOf(assessment: Assessment): Tier | undefined {
   if (assessment.kind === "review") return "To check";
-  if (assessment.kind === "no contact" || assessment.fit === "exclude") return undefined;
+  if (assessment.kind === "no contact") return undefined;
   return assessment.fit === "high" ? "A" : assessment.fit === "medium" ? "B" : "C";
 }
 
@@ -112,12 +117,13 @@ export function priorityRowsForExport(db: Db, placeKey: string, placeName: strin
       why: whyText(assessment, qualification),
       mapsUrl: shop.mapsUrl ?? "",
       hasInstagram: (shop.instagram ?? "").trim() !== "",
+      noGoods: assessment.kind === "review" && assessment.reason === "no sign of goods",
     });
   }
   return rows.sort(
     (a, b) =>
       TIER_ORDER[a.tier] - TIER_ORDER[b.tier] ||
-      (a.tier === "To check" ? Number(b.hasInstagram) - Number(a.hasInstagram) : 0) ||
+      (a.tier === "To check" ? Number(a.noGoods) - Number(b.noGoods) || Number(b.hasInstagram) - Number(a.hasInstagram) : 0) ||
       (b.score ?? 0) - (a.score ?? 0) ||
       a.name.localeCompare(b.name),
   );

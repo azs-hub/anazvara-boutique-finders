@@ -17,22 +17,29 @@ const no = { answer: "no" as const, quote: "q" };
 
 describe("assessShop", () => {
   test("scores a shop with judged text", () => {
-    const facts = { multiBrand: yes, womenswearOrLifestyle: yes, craftOrEthical: yes, chainOrSingleBrand: no };
+    const facts = { sellsFashionOrLifestyle: yes, multiBrand: yes, womenswearOrLifestyle: yes, craftOrEthical: yes, chainOrSingleBrand: no };
     const result = assessShop(qualification(facts), { instagram: "bloom" }, scoring);
-    expect(result).toMatchObject({ kind: "scored", fit: "high", excludedBy: [] });
+    expect(result).toMatchObject({ kind: "scored", fit: "high", flags: [] });
   });
 
-  test("excludes a chain, from the chain-or-single-brand fact", () => {
-    expect(assessShop(qualification({ chainOrSingleBrand: yes }), { instagram: "x" }, scoring)).toMatchObject({
-      kind: "scored",
-      fit: "exclude",
-      excludedBy: ["chain"],
+  test("flags a chain from the chain-or-single-brand fact, caps the score, and keeps the shop", () => {
+    const result = assessShop(qualification({ sellsFashionOrLifestyle: yes, chainOrSingleBrand: yes }), { instagram: "x" }, scoring);
+    expect(result).toMatchObject({ kind: "scored", fit: "low", flags: ["chain"] });
+    expect(result.kind === "scored" && result.score).toBeLessThanOrEqual(30);
+  });
+
+  test("a judged text with no sign of goods is kept for review, not scored", () => {
+    expect(assessShop(qualification({ craftOrEthical: yes }), { instagram: "bakery" }, scoring)).toEqual({
+      kind: "review",
+      hasInstagram: true,
+      reason: "no sign of goods",
     });
+    expect(assessShop(qualification({}), {}, scoring)).toEqual({ kind: "no contact" });
   });
 
   test("keeps a shop without usable text for review when it has a contact, Instagram flagged", () => {
-    expect(assessShop(undefined, { instagram: "@bloom" }, scoring)).toEqual({ kind: "review", hasInstagram: true });
-    expect(assessShop(qualification({}, false), { phone: "+91 98220 12345" }, scoring)).toEqual({ kind: "review", hasInstagram: false });
+    expect(assessShop(undefined, { instagram: "@bloom" }, scoring)).toEqual({ kind: "review", hasInstagram: true, reason: "no site text" });
+    expect(assessShop(qualification({}, false), { phone: "+91 98220 12345" }, scoring)).toEqual({ kind: "review", hasInstagram: false, reason: "no site text" });
   });
 
   test("drops a shop with neither text nor contact", () => {
