@@ -100,7 +100,16 @@
       "justdial.com",
       "youtube.com",
       "twitter.com",
-      "x.com"
+      "x.com",
+      "makemytrip.com",
+      "indiamart.com",
+      "lbb.in",
+      "mindtrip.ai",
+      "evendo.com",
+      "bookmywed.com",
+      "bookmywed.in",
+      "magicpin.in",
+      "tripadvisor.com"
     ]
   },
   "llm": {
@@ -125,6 +134,8 @@
       "unknown": 0.5,
       "no": 0
     },
+    "proofRequired": ["multiBrand"],
+    "highRequires": ["multiBrand"],
     "thresholds": {
       "priority": {
         "top": 75,
