@@ -227,9 +227,9 @@ describe("find", () => {
     expect(lines).toContain(`New named sightings (${named} of ${named}):`);
     expect(lines.some((line) => line.startsWith("No Nasties ") && line.includes("Mapusa-Assagao-Anjuna Road"))).toBe(true);
     expect(lines.some((line) => line.startsWith("Note: --new is not enforced yet (Phase 6)"))).toBe(true);
-    expect(lines).toContain("Chain exclusions: 208 terms from chain-exclusions.csv (205 active; 208 new, 0 updated)");
+    expect(lines).toContain("Chain exclusions: 220 terms from chain-exclusions.csv (217 active; 220 new, 0 updated)");
     // The fixture: No Nasties has a bare brand tag, one element has no name and no contact.
-    expect(lines).toContain(`Merge step: ${all} unmerged sightings, 159 active chain terms (GLOBAL + IN)`);
+    expect(lines).toContain(`Merge step: ${all} unmerged sightings, 171 active chain terms (GLOBAL + IN)`);
     const outcome = (label: string) => lines.find((line) => line.startsWith(label))?.split(/\s{2,}/)[1];
     expect(outcome("dropped: brand:wikidata")).toBe("0");
     expect(outcome("dropped: brand (no wikidata)")).toBe("1");

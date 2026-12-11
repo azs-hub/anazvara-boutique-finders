@@ -134,8 +134,12 @@
       "unknown": 0.5,
       "no": 0
     },
-    "proofRequired": ["multiBrand"],
-    "highRequires": ["multiBrand"],
+    "proofRequired": [
+      "multiBrand"
+    ],
+    "highRequires": [
+      "multiBrand"
+    ],
     "thresholds": {
       "priority": {
         "top": 75,

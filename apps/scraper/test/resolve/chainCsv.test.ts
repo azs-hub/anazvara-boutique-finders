@@ -61,9 +61,9 @@ describe("parseChainExclusions", () => {
 });
 
 describe("loadChainExclusions", () => {
-  test("the real config file has 208 valid terms", () => {
+  test("the real config file has 220 valid terms", () => {
     const terms = loadChainExclusions();
-    expect(terms).toHaveLength(208);
+    expect(terms).toHaveLength(220);
     expect(terms.filter((term) => !term.active).map((term) => term.term)).toEqual(["duke", "mango", "adler"]);
   });
 
