@@ -26,6 +26,7 @@ import {
   type SearchArea,
 } from "@anazvara/shared";
 import { discover, type ProviderStats } from "../discover/discover.js";
+import { goldenLines, goldenReport, loadGolden } from "../eval/golden.js";
 import { BudgetGuard } from "../providers/budget.js";
 import { createSiteReader, type SiteReader } from "../enrich/siteReader.js";
 import { createSiteSearch, type SiteSearch } from "../enrich/siteSearch.js";
@@ -615,6 +616,25 @@ export async function runQualify(ctx: CliContext, options: QualifyOptions): Prom
 }
 
 /** Writes the ranked CSV: tiers A, B, C by score, then shops to check by hand. Reads saved answers only. */
+export interface EvalOptions {
+  location: string;
+  /** Reference file; defaults to eval/golden.json at the repo root. */
+  golden?: string;
+}
+
+/** Reports how many of the golden-set reference shops are in the priority list, and where. Reads the database only. */
+export function runEval(ctx: CliContext, options: EvalOptions): void {
+  const config = loadConfig(ctx.configDir);
+  const place = resolvePlace(config.places, options.location);
+  const goldenPath = resolveFromRoot(options.golden ?? "eval/golden.json");
+  if (!existsSync(goldenPath)) throw new UserError(`Golden file not found: ${relative(process.cwd(), goldenPath)}`);
+  const references = loadGolden(goldenPath);
+  withDb(ctx, (db) => {
+    const rows = priorityRowsForExport(db, place.key, place.name, config.app.scoring);
+    for (const line of goldenLines(goldenReport(references, rows, place.key), place.key)) ctx.out(line);
+  });
+}
+
 export function runExportPriorities(ctx: CliContext, options: ExportOsmOptions): void {
   const config = loadConfig(ctx.configDir);
   const place = resolvePlace(config.places, options.location);

@@ -22,6 +22,8 @@ export interface PriorityRow {
   website: string;
   why: string;
   mapsUrl: string;
+  /** Google place id, empty when the shop has none. Not written to the CSV: `eval` finds reference shops by it. */
+  mapsPlaceId: string;
   /** Sorting only, not written. */
   hasInstagram: boolean;
   /** Sorting only: for "To check", shops with no text come before shops whose text shows no goods. */
@@ -86,6 +88,7 @@ export function priorityRowsForExport(db: Db, placeKey: string, placeName: strin
       phone: businesses.phone,
       website: businesses.website,
       mapsUrl: businesses.mapsUrl,
+      mapsPlaceId: businesses.mapsPlaceId,
     })
     .from(businesses)
     .innerJoin(sightings, eq(sightings.businessId, businesses.id))
@@ -116,6 +119,7 @@ export function priorityRowsForExport(db: Db, placeKey: string, placeName: strin
       website: shop.website ?? "",
       why: whyText(assessment, qualification),
       mapsUrl: shop.mapsUrl ?? "",
+      mapsPlaceId: shop.mapsPlaceId ?? "",
       hasInstagram: (shop.instagram ?? "").trim() !== "",
       noGoods: assessment.kind === "review" && assessment.reason === "no sign of goods",
     });

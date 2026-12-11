@@ -4,6 +4,7 @@ import {
   DEFAULT_NEW_COUNT,
   runBudget,
   runConfig,
+  runEval,
   runExportOsm,
   runExportOutreach,
   runExportPlaces,
@@ -14,6 +15,7 @@ import {
   runQualify,
   runSeed,
   type CliContext,
+  type EvalOptions,
   type ExportOsmOptions,
   type FindOptions,
   type QualifyOptions,
@@ -89,6 +91,13 @@ export function createProgram(ctx: CliContext): Command {
     .requiredOption("--location <place>", "place key, name or alias from config/places.json")
     .option("--out <file>", "output file (default output/<place>-priorities.csv)")
     .action((options: ExportOsmOptions) => runExportPriorities(ctx, options));
+
+  program
+    .command("eval")
+    .description("Check how many golden-set reference shops (eval/golden.json) are in the priority list, and at which tier")
+    .requiredOption("--location <place>", "place key, name or alias from config/places.json")
+    .option("--golden <file>", "reference file (default eval/golden.json)")
+    .action((options: EvalOptions) => runEval(ctx, options));
 
   const db = program.command("db").description("Database commands");
   db.command("migrate")
