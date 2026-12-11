@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { ScoringConfig } from "@anazvara/scoring";
 import { businesses, qualifications, sightings, type Db } from "@anazvara/database";
 import { assessShop, type Assessment } from "../qualify/assess.js";
+import { findChainMatch, type ChainTerm } from "../resolve/chains.js";
 import { FACT_NAMES, type Qualification } from "../qualify/facts.js";
 import { csvCell, UTF8_BOM } from "./outreachCsv.js";
 
@@ -72,11 +73,24 @@ function tierOf(assessment: Assessment): Tier | undefined {
   return assessment.fit === "high" ? "A" : assessment.fit === "medium" ? "B" : "C";
 }
 
+export interface PriorityExportOptions {
+  /** Chain terms that apply to this place (see applicableTerms). A shop whose name matches one is left out, even if it was saved before the term existed. */
+  chainTerms?: readonly ChainTerm[];
+  /** Told about each shop left out for a chain term: its name and the term that matched. */
+  onChainLeftOut?: (name: string, term: string) => void;
+}
+
 /**
  * Shops of a place, best first: A, B, C by score, then the ones to check by hand (Instagram first).
- * Chains and souvenir shops, and shops with no way to reach them, are left out.
+ * Chains (from the chain list, checked again at every export) and shops with no way to reach them are left out.
  */
-export function priorityRowsForExport(db: Db, placeKey: string, placeName: string, scoring: ScoringConfig): PriorityRow[] {
+export function priorityRowsForExport(
+  db: Db,
+  placeKey: string,
+  placeName: string,
+  scoring: ScoringConfig,
+  options: PriorityExportOptions = {},
+): PriorityRow[] {
   const shops = db
     .selectDistinct({
       id: businesses.id,
@@ -104,6 +118,11 @@ export function priorityRowsForExport(db: Db, placeKey: string, placeName: strin
 
   const rows: PriorityRow[] = [];
   for (const shop of shops) {
+    const chain = options.chainTerms === undefined ? undefined : findChainMatch(shop.name, options.chainTerms);
+    if (chain !== undefined) {
+      options.onChainLeftOut?.(shop.name, chain.term);
+      continue;
+    }
     const qualification = latest.get(shop.id);
     const assessment = assessShop(qualification, shop, scoring);
     const tier = tierOf(assessment);

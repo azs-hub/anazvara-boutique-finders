@@ -3,6 +3,7 @@ import { businesses, openDb, qualifications, startRun, type Db } from "@anazvara
 import type { ScoringConfig } from "@anazvara/scoring";
 import { saveSightings } from "../../src/discover/saveSightings.js";
 import { priorityCsv, priorityRowsForExport } from "../../src/export/priorityCsv.js";
+import type { ChainTerm } from "../../src/resolve/chains.js";
 import { PROMPT_VERSION, unknownFacts, type Facts } from "../../src/qualify/facts.js";
 
 const scoring: ScoringConfig = {
@@ -69,6 +70,26 @@ describe("priorityRowsForExport", () => {
     expect(chain?.score).toBe(30);
     expect(chain?.why).toMatch(/^FLAG possible chain/);
     expect(rows.find((row) => row.name === "Bakery")?.why).toMatch(/no clothing or lifestyle goods/);
+  });
+
+  test("leaves out shops whose name matches a chain term, even ones saved before the term existed", () => {
+    addShop("Meena Bazaar", { instagram: "mbz" }, { ...shop, multiBrand: yes("many labels") });
+    addShop("Wforwoman", { instagram: "w" }, shop);
+    addShop("Meena's Own Studio", { instagram: "studio" }, shop);
+    addShop("Alpha", { instagram: "alpha" }, { ...shop, multiBrand: yes("designers") });
+    const chainTerms: ChainTerm[] = [
+      { term: "meena bazaar", matchType: "word", country: "IN", active: true },
+      { term: "wforwoman", matchType: "word", country: "IN", active: true },
+    ];
+    const leftOut: string[] = [];
+    const rows = priorityRowsForExport(db, "goa", "Goa", scoring, { chainTerms, onChainLeftOut: (name, term) => leftOut.push(`${name}: ${term}`) });
+    expect(rows.map((row) => row.name).sort()).toEqual(["Alpha", "Meena's Own Studio"]);
+    expect(leftOut.sort()).toEqual(["Meena Bazaar: meena bazaar", "Wforwoman: wforwoman"]);
+  });
+
+  test("without chain terms every shop stays, as before", () => {
+    addShop("Meena Bazaar", { instagram: "mbz" }, shop);
+    expect(priorityRowsForExport(db, "goa", "Goa", scoring).map((row) => row.name)).toEqual(["Meena Bazaar"]);
   });
 
   test("a shop whose text was too short is to check, with no score", () => {

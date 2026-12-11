@@ -630,7 +630,9 @@ export function runEval(ctx: CliContext, options: EvalOptions): void {
   if (!existsSync(goldenPath)) throw new UserError(`Golden file not found: ${relative(process.cwd(), goldenPath)}`);
   const references = loadGolden(goldenPath);
   withDb(ctx, (db) => {
-    const rows = priorityRowsForExport(db, place.key, place.name, config.app.scoring);
+    const rows = priorityRowsForExport(db, place.key, place.name, config.app.scoring, {
+      chainTerms: applicableTerms(listChainExclusions(db), countryCodeOf(config.markets, place)),
+    });
     for (const line of goldenLines(goldenReport(references, rows, place.key), place.key)) ctx.out(line);
   });
 }
@@ -640,11 +642,16 @@ export function runExportPriorities(ctx: CliContext, options: ExportOsmOptions):
   const place = resolvePlace(config.places, options.location);
   const target = resolveFromRoot(options.out ?? `output/${place.key}-priorities.csv`);
   withDb(ctx, (db) => {
-    const rows = priorityRowsForExport(db, place.key, place.name, config.app.scoring);
+    const leftOut: string[] = [];
+    const rows = priorityRowsForExport(db, place.key, place.name, config.app.scoring, {
+      chainTerms: applicableTerms(listChainExclusions(db), countryCodeOf(config.markets, place)),
+      onChainLeftOut: (name, term) => leftOut.push(`${name} (${term})`),
+    });
     writePriorityCsv(target, rows);
     const count = (tier: string) => rows.filter((row) => row.tier === tier).length;
     ctx.out(`Wrote ${rows.length} shops to ${relative(process.cwd(), target)}`);
     ctx.out(`A: ${count("A")}, B: ${count("B")}, C: ${count("C")}, to check by hand: ${count("To check")}`);
-    ctx.out("Chains, souvenir shops and shops with no way to reach them are left out. Run `qualify` first to fill the tiers.");
+    ctx.out(`Left out as chains from the chain list: ${leftOut.length}${leftOut.length > 0 ? ` (${leftOut.join(", ")})` : ""}`);
+    ctx.out("Shops with no way to reach them are left out too. Run `qualify` first to fill the tiers.");
   });
 }
