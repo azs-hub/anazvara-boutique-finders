@@ -26,7 +26,7 @@ import {
   type SearchArea,
 } from "@anazvara/shared";
 import { discover, type ProviderStats } from "../discover/discover.js";
-import { goldenLines, goldenReport, loadGolden } from "../eval/golden.js";
+import { goldenLines, goldenReport, loadGolden, loadLookAlikes, lookAlikeLines, lookAlikeReport } from "../eval/golden.js";
 import { BudgetGuard } from "../providers/budget.js";
 import { createSiteReader, type SiteReader } from "../enrich/siteReader.js";
 import { createSiteSearch, type SiteSearch } from "../enrich/siteSearch.js";
@@ -629,11 +629,13 @@ export function runEval(ctx: CliContext, options: EvalOptions): void {
   const goldenPath = resolveFromRoot(options.golden ?? "eval/golden.json");
   if (!existsSync(goldenPath)) throw new UserError(`Golden file not found: ${relative(process.cwd(), goldenPath)}`);
   const references = loadGolden(goldenPath);
+  const lookAlikes = loadLookAlikes(goldenPath);
   withDb(ctx, (db) => {
     const rows = priorityRowsForExport(db, place.key, place.name, config.app.scoring, {
       chainTerms: applicableTerms(listChainExclusions(db), countryCodeOf(config.markets, place)),
     });
     for (const line of goldenLines(goldenReport(references, rows, place.key), place.key)) ctx.out(line);
+    for (const line of lookAlikeLines(lookAlikeReport(lookAlikes, rows, place.key), place.key)) ctx.out(line);
   });
 }
 

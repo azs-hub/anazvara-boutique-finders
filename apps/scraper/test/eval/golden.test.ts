@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PriorityRow } from "../../src/export/priorityCsv.js";
-import { goldenLines, goldenReport, parseGolden, type Reference } from "../../src/eval/golden.js";
+import { goldenLines, goldenReport, lookAlikeLines, lookAlikeReport, parseGolden, parseLookAlikes, type Reference } from "../../src/eval/golden.js";
 
 const row = (name: string, tier: PriorityRow["tier"], mapsPlaceId: string): PriorityRow => ({
   tier,
@@ -71,6 +71,33 @@ describe("goldenLines", () => {
       "  found    Rangeela Goa  rank 1, A",
       '  found    Sacha\'s Shop  rank 2, To check  <- listed as "Mindtrip"',
       "  MISSING  Villa Mor",
+    ]);
+  });
+});
+
+describe("look-alikes", () => {
+  const rows = [row("Rangeela Goa", "A", "p1"), row("Quiet", "C", "p2"), row("Checked", "To check", "p3"), row("Mid", "B", "p4")];
+
+  test("reads the look-alikes of every market, none when the key is missing", () => {
+    const found = parseLookAlikes({
+      india: { referenceStockists: [], lookAlikesNo: [{ name: "Rangeela Goa", place: "goa", placeId: "p1" }] },
+      france: { referenceStockists: [] },
+    });
+    expect(found.map((reference) => reference.name)).toEqual(["Rangeela Goa"]);
+  });
+
+  test("a look-alike in tier A or B is wrong; tier C, to check or absent is fine", () => {
+    const report = lookAlikeReport([ref("Rangeela Goa", "p1"), ref("Quiet", "p2"), ref("Checked", "p3"), ref("Mid", "p4"), ref("Gone", "p9")], rows, "goa");
+    expect(report.results.map((result) => result.passes)).toEqual([false, true, true, false, true]);
+    expect(report.wrongCount).toBe(2);
+  });
+
+  test("prints a count and one line each, nothing when there is none", () => {
+    expect(lookAlikeLines(lookAlikeReport([], rows, "goa"), "goa")).toEqual([]);
+    expect(lookAlikeLines(lookAlikeReport([ref("Rangeela Goa", "p1"), ref("Gone", "p9")], rows, "goa"), "goa")).toEqual([
+      "Look-alikes (goa): 1 of 2 wrongly in tier A or B",
+      "  WRONG    Rangeela Goa  rank 1, A",
+      "  ok       Gone  not in the list",
     ]);
   });
 });

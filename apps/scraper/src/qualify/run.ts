@@ -25,18 +25,32 @@ export interface QualifiedBusiness {
   error?: string;
 }
 
-/** The text kept from the shop's own site (website sighting raw JSON), longest first, or undefined. */
+/** The most characters of site text sent to the model for one shop, shared between its pages. */
+export const SITE_TEXT_BUDGET = 6000;
+
+/**
+ * The text kept from the shop's own site (website sighting raw JSON): every page we read, longest
+ * first, without duplicates, joined by a blank line. The budget is shared equally between pages, so
+ * a shop with one page keeps that page whole (same text as before, so its saved answer still counts)
+ * and a shop with several pages is not judged on one of them only (Aza Fashions: an appointment
+ * page was longer than the home page, which lists the designers). Undefined when there is none.
+ */
 export function siteTextOf(db: Db, businessId: number): string | undefined {
   const rows = db
     .select({ raw: sightings.rawJson })
     .from(sightings)
     .where(and(eq(sightings.businessId, businessId), eq(sightings.source, "website")))
     .all();
-  const texts = rows
-    .map((row) => (typeof row.raw === "object" && row.raw !== null ? (row.raw as { text?: unknown }).text : undefined))
-    .filter((text): text is string => typeof text === "string" && text.trim() !== "")
-    .sort((a, b) => b.length - a.length);
-  return texts[0];
+  const texts = [
+    ...new Set(
+      rows
+        .map((row) => (typeof row.raw === "object" && row.raw !== null ? (row.raw as { text?: unknown }).text : undefined))
+        .filter((text): text is string => typeof text === "string" && text.trim() !== ""),
+    ),
+  ].sort((a, b) => b.length - a.length);
+  if (texts.length === 0) return undefined;
+  const share = Math.floor(SITE_TEXT_BUDGET / texts.length);
+  return texts.map((text) => (text.length > share ? text.slice(0, share).trimEnd() : text)).join("\n\n");
 }
 
 function cachedQualification(db: Db, businessId: number, model: string, textHash: string): Qualification | undefined {

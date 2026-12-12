@@ -12,7 +12,7 @@ const referenceSchema = z.object({
   placeId: z.string().min(1),
 });
 
-/** eval/golden.json: reference stockists per market. Only `referenceStockists` is read for now. */
+/** eval/golden.json: reference stockists per market, and look-alikes that are not targets (read apart). */
 const goldenSchema = z.record(z.string(), z.object({ referenceStockists: z.array(referenceSchema) }));
 
 export type Reference = z.infer<typeof referenceSchema>;
@@ -23,6 +23,17 @@ export function parseGolden(json: unknown): Reference[] {
 
 export function loadGolden(path: string): Reference[] {
   return parseGolden(JSON.parse(readFileSync(path, "utf8")));
+}
+
+const lookAlikeSchema = z.record(z.string(), z.object({ lookAlikesNo: z.array(referenceSchema).default([]) }));
+
+/** Shops that look like a target but are not one (too luxury, wrong style...). Same fields as a reference. */
+export function parseLookAlikes(json: unknown): Reference[] {
+  return Object.values(lookAlikeSchema.parse(json)).flatMap((market) => market.lookAlikesNo);
+}
+
+export function loadLookAlikes(path: string): Reference[] {
+  return parseLookAlikes(JSON.parse(readFileSync(path, "utf8")));
 }
 
 export interface ReferenceResult {
@@ -75,6 +86,43 @@ export function goldenLines(report: GoldenReport, placeKey: string): string[] {
         ? `  found    ${reference.name}  rank ${rank}, ${tier}${nameDiffers === true ? `  <- listed as "${listedAs}"` : ""}`
         : `  MISSING  ${reference.name}`,
     );
+  }
+  return lines;
+}
+
+export interface LookAlikeResult {
+  reference: Reference;
+  rank?: number;
+  tier?: PriorityRow["tier"];
+  /** Not in tier A or B: either absent from the list or kept low. Tier A or B is a mistake. */
+  passes: boolean;
+}
+
+export interface LookAlikeReport {
+  results: LookAlikeResult[];
+  /** How many look-alikes are wrongly in tier A or B. */
+  wrongCount: number;
+}
+
+/** A look-alike passes when it is not in tier A or B. Looked up by Google place id, like references. */
+export function lookAlikeReport(lookAlikes: readonly Reference[], rows: readonly PriorityRow[], placeKey: string): LookAlikeReport {
+  const results = lookAlikes
+    .filter((reference) => reference.place === placeKey)
+    .map((reference): LookAlikeResult => {
+      const index = rows.findIndex((row) => row.mapsPlaceId === reference.placeId);
+      const row = rows[index];
+      if (row === undefined) return { reference, passes: true };
+      return { reference, rank: index + 1, tier: row.tier, passes: row.tier !== "A" && row.tier !== "B" };
+    });
+  return { results, wrongCount: results.filter((result) => !result.passes).length };
+}
+
+/** Lines to print: empty when there is no look-alike for this place. */
+export function lookAlikeLines(report: LookAlikeReport, placeKey: string): string[] {
+  if (report.results.length === 0) return [];
+  const lines = [`Look-alikes (${placeKey}): ${report.wrongCount} of ${report.results.length} wrongly in tier A or B`];
+  for (const { reference, rank, tier, passes } of report.results) {
+    lines.push(tier === undefined ? `  ok       ${reference.name}  not in the list` : `  ${passes ? "ok      " : "WRONG   "} ${reference.name}  rank ${rank}, ${tier}`);
   }
   return lines;
 }

@@ -33,7 +33,7 @@ function opposite(answer: Answer): Answer {
 
 /**
  * Turns Ollama's facts into the signals the score reads. "Independent" is the opposite of
- * "chain or single brand". Aesthetic and price are not asked yet, so they stay unknown.
+ * "chain or single brand". The aesthetic signal is "cotton, block print or linen". Price is not asked: a luxury or bridal shop counts as "no" (outside the brand's range), anything else stays unknown. This lowers the score by the price points; it does not cap it like a chain flag.
  */
 export function signalsFrom(qualification: Qualification, contact: ShopContact): ShopSignals {
   const { facts } = qualification;
@@ -41,8 +41,8 @@ export function signalsFrom(qualification: Qualification, contact: ShopContact):
     womenswear: facts.womenswearOrLifestyle.answer,
     multiBrand: facts.multiBrand.answer,
     independent: opposite(facts.chainOrSingleBrand.answer),
-    aesthetic: "unknown",
-    price: "unknown",
+    aesthetic: facts.cottonBlockPrintOrLinen.answer,
+    price: facts.luxuryOrBridal.answer === "yes" ? "no" : "unknown",
     craftNaturalSustainable: facts.craftOrEthical.answer,
     hasContact: hasContact(contact),
     chain: facts.chainOrSingleBrand.answer,

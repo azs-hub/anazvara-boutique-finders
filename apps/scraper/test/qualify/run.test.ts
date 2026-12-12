@@ -3,7 +3,7 @@ import { businesses, openDb, qualifications, startRun, type Db } from "@anazvara
 import { saveSightings } from "../../src/discover/saveSightings.js";
 import type { OllamaChat } from "../../src/enrich/ollama.js";
 import { FACT_NAMES } from "../../src/qualify/facts.js";
-import { qualifyBusinesses, siteTextOf } from "../../src/qualify/run.js";
+import { qualifyBusinesses, SITE_TEXT_BUDGET, siteTextOf } from "../../src/qualify/run.js";
 
 let db: Db;
 let runId: number;
@@ -32,6 +32,12 @@ function addShop(name: string, text?: string): number {
   return id;
 }
 
+/** One more website page (sighting) for a business. */
+function addPage(businessId: number, key: string, text: string): void {
+  const { ids } = saveSightings(db, runId, [{ source: "website" as const, externalId: key, placeKey: "goa", name: key, raw: { text } }]);
+  db.$client.prepare("UPDATE sightings SET business_id = ? WHERE id = ?").run(businessId, ids[0]);
+}
+
 function fakeChat(): { chat: OllamaChat; calls: () => number } {
   let calls = 0;
   const reply = Object.fromEntries(FACT_NAMES.map((name) => [name, { answer: "unknown", quote: "" }]));
@@ -44,6 +50,24 @@ describe("qualifyBusinesses", () => {
     const id = addShop("Bloom", TEXT);
     expect(siteTextOf(db, id)).toBe(TEXT);
     expect(siteTextOf(db, addShop("Plain"))).toBeUndefined();
+  });
+
+  test("reads every page of a shop, longest first, without duplicates", () => {
+    const home = "Shop top designers: Nitika Gujral, Abraham and Thakore, Archana Kochhar.";
+    const store = "Book a personal styling appointment at the Bandra store. ".repeat(3);
+    const id = addShop("Aza", store);
+    addPage(id, "aza-home", home);
+    addPage(id, "aza-copy", store);
+    expect(siteTextOf(db, id)).toBe(`${store}\n\n${home}`);
+  });
+
+  test("shares the budget between pages, and a single page is kept whole", () => {
+    const whole = "x".repeat(SITE_TEXT_BUDGET - 100);
+    expect(siteTextOf(db, addShop("One", whole))).toBe(whole);
+    const id = addShop("Two", "a".repeat(SITE_TEXT_BUDGET));
+    addPage(id, "two-b", "b".repeat(SITE_TEXT_BUDGET));
+    const text = siteTextOf(db, id) ?? "";
+    expect(text).toBe(`${"a".repeat(SITE_TEXT_BUDGET / 2)}\n\n${"b".repeat(SITE_TEXT_BUDGET / 2)}`);
   });
 
   test("asks once, saves the answer, and reuses it while the text is the same", async () => {

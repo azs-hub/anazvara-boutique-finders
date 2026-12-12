@@ -50,11 +50,13 @@ describe("assessShop", () => {
 });
 
 describe("signalsFrom", () => {
-  test("inverts chain into independent and leaves aesthetic and price unknown", () => {
+  test("inverts chain into independent, reads aesthetic from cotton/linen, and price from luxury", () => {
     const signals = signalsFrom(qualification({ chainOrSingleBrand: no }), {});
     expect(signals).toMatchObject({ independent: "yes", chain: "no", aesthetic: "unknown", price: "unknown", hasContact: false });
     expect(signalsFrom(qualification({ chainOrSingleBrand: yes }), {}).independent).toBe("no");
     expect(signalsFrom(qualification(), {}).independent).toBe("unknown");
+    expect(signalsFrom(qualification({ cottonBlockPrintOrLinen: yes, luxuryOrBridal: yes }), {})).toMatchObject({ aesthetic: "yes", price: "no" });
+    expect(signalsFrom(qualification(), {}).price).toBe("unknown");
   });
 });
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ChatMessage, OllamaChat } from "../enrich/ollama.js";
 
 /** Bump when the prompt or the facts change: older answers are then asked again. */
-export const PROMPT_VERSION = 3;
+export const PROMPT_VERSION = 4;
 /** Below this many characters a homepage says too little to judge (often a JavaScript-only site). */
 export const MIN_TEXT_LENGTH = 200;
 
@@ -15,16 +15,20 @@ export const FACT_NAMES = [
   "womenswearOrLifestyle",
   "craftOrEthical",
   "touristSouvenir",
+  "luxuryOrBridal",
+  "cottonBlockPrintOrLinen",
 ] as const;
 export type FactName = (typeof FACT_NAMES)[number];
 
 const FACT_QUESTIONS: Record<FactName, string> = {
   sellsFashionOrLifestyle: "Is it a shop that sells clothing, accessories, jewellery, textiles or home and lifestyle goods to customers (not a restaurant, salon, studio, directory or news site)?",
-  multiBrand: "Does the shop sell several brands or designers made by other people (a multi-brand boutique or concept store)?",
+  multiBrand: "Does the shop sell several brands or designers made by other people (a multi-brand boutique or concept store)? Answer yes also when the text names at least two different designers or brands it sells; quote the part that names them.",
   chainOrSingleBrand: "Is it a chain, a franchise, or a shop selling only its own single brand?",
   womenswearOrLifestyle: "Does it sell womenswear, or a fashion and lifestyle mix?",
   craftOrEthical: "Does it say it sells handmade, artisan, block-print, ethical, sustainable or slow-fashion products?",
   touristSouvenir: "Does it look like a cheap souvenir or beachwear shop for tourists?",
+  luxuryOrBridal: "Is it a luxury, couture, bridal or wedding-wear shop (for example wedding couture, bridal lehengas, luxury designer labels)?",
+  cottonBlockPrintOrLinen: "Does it say it sells clothing (dresses, tops, kurtas, shirts, co-ords) made of cotton, linen or other natural fabric, or with block-print or hand-printed fabric? Bed linen, towels and other home textiles do not count.",
 };
 
 export type Answer = "yes" | "no" | "unknown";
