@@ -4,6 +4,7 @@ import { openDb, type Db } from "../src/client.js";
 import { startRun } from "../src/runs.js";
 import {
   apiUsage,
+  businesses,
   CONFIDENCE_LEVELS,
   CRM_STATUSES,
   EVIDENCE_SOURCES,
@@ -11,6 +12,9 @@ import {
   JOB_STATUSES,
   JOB_TYPES,
   jobs,
+  OUTREACH_CHANNELS,
+  OUTREACH_DIRECTIONS,
+  OUTREACH_OUTCOMES,
   PHYSICAL_STORE_VALUES,
   PRIORITIES,
   SIGHTING_SOURCES,
@@ -69,7 +73,31 @@ const ENUM_CASES: EnumCase[] = [
   },
   { column: "jobs.type", values: JOB_TYPES, insert: (value) => insertJob(value, "queued") },
   { column: "jobs.status", values: JOB_STATUSES, insert: (value) => insertJob("find", value) },
+  {
+    column: "outreach_log.channel",
+    values: OUTREACH_CHANNELS,
+    insert: (value) => insertOutreach(value, "outbound", null),
+  },
+  {
+    column: "outreach_log.direction",
+    values: OUTREACH_DIRECTIONS,
+    insert: (value) => insertOutreach("email", value, null),
+  },
+  {
+    column: "outreach_log.outcome",
+    values: OUTREACH_OUTCOMES,
+    insert: (value) => insertOutreach("email", "outbound", value),
+  },
 ];
+
+function insertOutreach(channel: string, direction: string, outcome: string | null): void {
+  const business = insertBusiness(db);
+  db.$client
+    .prepare(
+      "insert into outreach_log (business_id, contacted_at, channel, direction, outcome, created_at) values (?, ?, ?, ?, ?, ?)",
+    )
+    .run(business.id, NOW, channel, direction, outcome, NOW);
+}
 
 function insertEvidence(source: string, confidence: string): void {
   const business = insertBusiness(db);
@@ -106,7 +134,17 @@ describe("businesses", () => {
       fit: null,
       priority: null,
       doNotContact: false,
+      fitReason: null,
+      flags: null,
+      scoredAt: null,
+      notes: null,
     });
+  });
+
+  test("stores flags as a list", () => {
+    const business = insertBusiness(db, { flags: ["chain", "souvenir shop"], fitReason: "Sells many designers" });
+    const stored = db.select().from(businesses).where(eq(businesses.id, business.id)).get();
+    expect(stored?.flags).toEqual(["chain", "souvenir shop"]);
   });
 
   test("allows many null place ids but rejects a repeated one", () => {

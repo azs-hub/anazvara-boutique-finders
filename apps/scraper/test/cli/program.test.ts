@@ -69,7 +69,7 @@ describe("other commands", () => {
 
   test("db migrate creates the database, budget reads it", async () => {
     await run("db", "migrate");
-    expect(lines).toEqual([`Created database: ${dbPath}`, "Migrations applied: 8 (up to date)"]);
+    expect(lines).toEqual([`Created database: ${dbPath}`, "Migrations applied: 9 (up to date)"]);
 
     lines = [];
     await run("budget");

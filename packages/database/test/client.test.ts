@@ -39,6 +39,7 @@ describe("openDb", () => {
       "chain_exclusions",
       "evidence",
       "jobs",
+      "outreach_log",
       "overrides",
       "pages",
       "qualifications",

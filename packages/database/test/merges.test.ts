@@ -4,7 +4,7 @@ import { openDb, type Db } from "../src/client.js";
 import { addEvidence } from "../src/evidence.js";
 import { hasCrmData, listMerges, mergeBusinesses } from "../src/merges.js";
 import { getOverrides, setOverride } from "../src/overrides.js";
-import { businesses, businessMerges, evidence, pages, qualifications, sightings } from "../src/schema.js";
+import { businesses, businessMerges, evidence, outreachLog, pages, qualifications, sightings } from "../src/schema.js";
 import { insertBusiness, insertSighting, NOW } from "./helpers.js";
 
 let db: Db;
@@ -102,6 +102,28 @@ describe("mergeBusinesses", () => {
     );
     expect(db.select().from(businesses).all()).toHaveLength(2);
     expect(db.select().from(businessMerges).all()).toHaveLength(0);
+  });
+
+  test("refuses a merged business that has notes", () => {
+    const survivor = insertBusiness(db);
+    const merged = insertBusiness(db, { notes: "Owner is called Priya" });
+    expect(hasCrmData(merged)).toBe(true);
+    expect(() => mergeBusinesses(db, { survivorId: survivor.id, mergedId: merged.id, confidence: "high", reason: "r" })).toThrow(
+      /CRM data/,
+    );
+  });
+
+  test("refuses a merged business that has an outreach_log row, even without other CRM data", () => {
+    const survivor = insertBusiness(db);
+    const merged = insertBusiness(db);
+    db.insert(outreachLog)
+      .values({ businessId: merged.id, contactedAt: NOW, channel: "email", direction: "outbound", createdAt: NOW })
+      .run();
+    expect(hasCrmData(merged)).toBe(false);
+    expect(() => mergeBusinesses(db, { survivorId: survivor.id, mergedId: merged.id, confidence: "high", reason: "r" })).toThrow(
+      /CRM data/,
+    );
+    expect(db.select().from(businesses).all()).toHaveLength(2);
   });
 
   test("refuses to merge a business into itself or a missing one", () => {

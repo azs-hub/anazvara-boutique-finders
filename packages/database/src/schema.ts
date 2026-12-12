@@ -27,6 +27,11 @@ export const CRM_STATUSES = [
   "lost",
   "invalid",
 ] as const;
+// How a contact was made, who started it, and how it ended. Set only by the user (see outreachLog).
+export const OUTREACH_CHANNELS = ["email", "instagram", "phone", "whatsapp", "in_person"] as const;
+export const OUTREACH_DIRECTIONS = ["outbound", "inbound"] as const;
+// Null while an outbound contact has had no answer yet.
+export const OUTREACH_OUTCOMES = ["replied", "interested", "declined", "no_answer"] as const;
 export const FIT_LEVELS = ["high", "medium", "low", "exclude"] as const;
 export const PRIORITIES = ["top", "high", "medium", "low", "exclude"] as const;
 // "website": what a shop's own site says about itself, read for a Places sighting. Its external id is that
@@ -57,6 +62,9 @@ export type PhysicalStore = (typeof PHYSICAL_STORE_VALUES)[number];
 export type Confidence = (typeof CONFIDENCE_LEVELS)[number];
 export type SystemDecision = (typeof SYSTEM_DECISIONS)[number];
 export type CrmStatus = (typeof CRM_STATUSES)[number];
+export type OutreachChannel = (typeof OUTREACH_CHANNELS)[number];
+export type OutreachDirection = (typeof OUTREACH_DIRECTIONS)[number];
+export type OutreachOutcome = (typeof OUTREACH_OUTCOMES)[number];
 export type Fit = (typeof FIT_LEVELS)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type SightingSource = (typeof SIGHTING_SOURCES)[number];
@@ -128,11 +136,18 @@ export const businesses = sqliteTable(
     priority: text("priority", { enum: PRIORITIES }),
     // Null until scored.
     systemDecision: text("system_decision", { enum: SYSTEM_DECISIONS }),
+    // Why the score is what it is (what the shop's site says, with quotes), and the warnings that
+    // came with it (e.g. "chain", "souvenir shop"). Written with the score so the front can read them.
+    fitReason: text("fit_reason"),
+    flags: text("flags", { mode: "json" }).$type<string[]>(),
+    // When score, fit and the two fields above were last calculated. Old = recalculate.
+    scoredAt: text("scored_at"),
     // CRM fields: set only by the user.
     crmStatus: text("crm_status", { enum: CRM_STATUSES }),
     lastContacted: text("last_contacted"),
     nextFollowUp: text("next_follow_up"),
     doNotContact: integer("do_not_contact", { mode: "boolean" }).notNull().default(false),
+    notes: text("notes"),
     firstSeenRun: integer("first_seen_run")
       .notNull()
       .references(() => runs.id),
@@ -268,6 +283,30 @@ export const overrides = sqliteTable(
     note: text("note"),
   },
   (table) => [primaryKey({ columns: [table.businessId, table.field] })],
+);
+
+// One row per contact with a business, in either direction. Written only by the user (the CRM front);
+// the scraper never touches it. The next follow-up is not here: it lives on businesses.next_follow_up.
+export const outreachLog = sqliteTable(
+  "outreach_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    businessId: integer("business_id")
+      .notNull()
+      .references(() => businesses.id),
+    contactedAt: text("contacted_at").notNull(),
+    channel: text("channel", { enum: OUTREACH_CHANNELS }).notNull(),
+    direction: text("direction", { enum: OUTREACH_DIRECTIONS }).notNull(),
+    outcome: text("outcome", { enum: OUTREACH_OUTCOMES }),
+    note: text("note"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("outreach_log_business_id_contacted_at_idx").on(table.businessId, table.contactedAt),
+    check("outreach_log_channel_check", isOneOf(table.channel, OUTREACH_CHANNELS)),
+    check("outreach_log_direction_check", isOneOf(table.direction, OUTREACH_DIRECTIONS)),
+    check("outreach_log_outcome_check", isOneOf(table.outcome, OUTREACH_OUTCOMES)),
+  ],
 );
 
 export const jobs = sqliteTable(

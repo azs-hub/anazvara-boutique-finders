@@ -24,3 +24,4 @@ searxng/.env
 searxng/core-config/limiter.toml
 searxng/core-config/favicons.toml
 data/stockists.db.bak
+data/stockists.db.bak121226

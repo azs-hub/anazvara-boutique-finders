@@ -5,6 +5,7 @@ import {
   businesses,
   businessMerges,
   evidence,
+  outreachLog,
   overrides,
   pages,
   qualifications,
@@ -20,6 +21,7 @@ export function hasCrmData(business: Business): boolean {
     business.crmStatus !== null ||
     business.lastContacted !== null ||
     business.nextFollowUp !== null ||
+    business.notes !== null ||
     business.doNotContact
   );
 }
@@ -74,7 +76,8 @@ export function mergeBusinesses(db: DbOrTx, input: MergeInput): BusinessMerge {
     };
     const survivor = load(survivorId);
     const merged = load(mergedId);
-    if (hasCrmData(merged)) {
+    const hasContacts = tx.select({ id: outreachLog.id }).from(outreachLog).where(eq(outreachLog.businessId, mergedId)).get() !== undefined;
+    if (hasCrmData(merged) || hasContacts) {
       throw new Error(`Business ${mergedId} has CRM data; merge it into ${survivorId} by hand or the other way round`);
     }
 
