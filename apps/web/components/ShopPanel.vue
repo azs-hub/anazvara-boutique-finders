@@ -52,7 +52,7 @@ const loading = ref(false);
 const loadError = ref("");
 const saveError = ref("");
 
-const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in the browser's time zone
+const today = () => todayText();
 const form = reactive({ contactedAt: today(), channel: null as string | null, direction: "outbound", outcome: null as string | null, note: "" });
 const adding = ref(false);
 
@@ -186,7 +186,8 @@ const TIER = (fit: string | null, decision: string | null) =>
             <Select :model-value="detail.crmStatus" :options="STATUS_OPTIONS" option-label="label" option-value="value" placeholder="Not reviewed" show-clear size="small" @update:model-value="(value: string | null) => patch({ crmStatus: value })" />
           </label>
           <label>Next follow-up
-            <input type="date" class="date" :value="detail.nextFollowUp ?? ''" @change="saveFollowUp" />
+            <input type="date" class="date" :class="{ due: isDue(detail.nextFollowUp, today()) }" :value="detail.nextFollowUp ?? ''" @change="saveFollowUp" />
+            <span v-if="isDue(detail.nextFollowUp, today())" class="due-note">Due</span>
           </label>
         </div>
         <label class="block">Notes
@@ -239,6 +240,8 @@ h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem; }
 label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: var(--p-text-muted-color); }
 .block { margin-top: 0.5rem; }
+.due { border-color: var(--p-red-500); color: var(--p-red-600); }
+.due-note { color: var(--p-red-600); font-weight: 600; font-size: 0.8rem; }
 .wide { width: 100%; }
 .date { padding: 0.4rem 0.5rem; border: 1px solid var(--p-form-field-border-color, #ccc); border-radius: 0.375rem; font: inherit; }
 .add { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; align-items: flex-start; }

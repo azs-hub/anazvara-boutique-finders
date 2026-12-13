@@ -136,6 +136,12 @@ function saveNotes(shop: Shop, event: Event) {
   if (next !== (shop.notes ?? null)) void save(shop, { notes: next });
 }
 
+// A follow-up is "due" from its day on. Today is read after the page loads, so the server and the browser agree.
+const today = ref("");
+onMounted(() => {
+  today.value = todayText();
+});
+
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() + city.slice(1) : "");
 </script>
@@ -234,7 +240,9 @@ const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() 
         <template #body="{ data }">{{ day(data.lastContacted) }}</template>
       </Column>
       <Column field="nextFollowUp" header="Next follow-up" sortable>
-        <template #body="{ data }">{{ day(data.nextFollowUp) }}</template>
+        <template #body="{ data }">
+          <span :class="{ due: isDue(data.nextFollowUp, today) }" :title="isDue(data.nextFollowUp, today) ? 'Follow-up due' : ''">{{ day(data.nextFollowUp) }}</span>
+        </template>
       </Column>
       <template #empty>No shops to show.</template>
     </DataTable>
@@ -257,6 +265,7 @@ const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() 
 .count { color: var(--p-text-muted-color); font-size: 0.9rem; }
 .error { color: var(--p-red-500); }
 .name { font-weight: 600; }
+.due { color: var(--p-red-600); font-weight: 600; }
 .name-link { color: inherit; text-decoration: none; }
 .name-link:hover { text-decoration: underline; }
 .sub { color: var(--p-text-muted-color); font-size: 0.8rem; }
