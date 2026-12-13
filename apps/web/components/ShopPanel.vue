@@ -134,6 +134,17 @@ async function addContact() {
   }
 }
 
+const why = computed(() => parseWhy(detail.value?.fitReason ?? null));
+// Green tick = a good sign for Anazvara, red cross = a warning (luxury, chain, souvenirs), grey ? = not proven.
+const whyFacts = computed(() =>
+  why.value.flatMap((item) =>
+    item.kind === "fact" ? [{ label: item.label, quote: item.quote, positive: (item.answer === "yes") === (item.tone === "good") }] : [],
+  ),
+);
+const whyUnknown = computed(() => why.value.flatMap((item) => (item.kind === "unknown" ? item.labels : [])));
+const whyFlags = computed(() => why.value.flatMap((item) => (item.kind === "flag" ? [item.text] : [])));
+const whyNotes = computed(() => why.value.flatMap((item) => (item.kind === "note" ? [item.text] : [])));
+
 const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() + city.slice(1) : "");
 const instagramUrl = (handle: string) => `https://www.instagram.com/${handle.replace(/^@/, "")}/`;
 const TIER = (fit: string | null, decision: string | null) =>
@@ -176,7 +187,25 @@ const TIER = (fit: string | null, decision: string | null) =>
 
       <section v-if="detail.fitReason">
         <h3>Why this score</h3>
-        <p class="reason selectable">{{ detail.fitReason }}</p>
+        <Message v-for="(flag, index) in whyFlags" :key="`flag-${index}`" severity="warn" size="small" class="why-flag">{{ flag }}</Message>
+        <p v-for="(note, index) in whyNotes" :key="`note-${index}`" class="muted selectable">{{ note }}</p>
+        <table v-if="whyFacts.length > 0 || whyUnknown.length > 0" class="why selectable">
+          <thead>
+            <tr><th></th><th>Criterion</th><th>What the site says</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="(fact, index) in whyFacts" :key="`fact-${index}`">
+              <td><span class="mark" :class="fact.positive ? 'mark-ok' : 'mark-bad'">{{ fact.positive ? "✓" : "✕" }}</span></td>
+              <td class="criterion">{{ fact.label }}</td>
+              <td class="quote">{{ fact.quote }}</td>
+            </tr>
+            <tr v-for="label in whyUnknown" :key="`unknown-${label}`" class="unknown">
+              <td><span class="mark mark-unknown">?</span></td>
+              <td class="criterion">{{ label }}</td>
+              <td>Not proven yet</td>
+            </tr>
+          </tbody>
+        </table>
       </section>
 
       <section>
@@ -236,7 +265,19 @@ h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
 .selectable { user-select: text; }
 .details { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .details span { display: inline-block; width: 6rem; color: var(--p-text-muted-color); }
-.reason { white-space: pre-wrap; margin: 0; font-size: 0.9rem; }
+.why-flag { margin-bottom: 0.5rem; }
+.why { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.why th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--p-text-muted-color); padding: 0 0.5rem 0.4rem 0; }
+.why td { padding: 0.45rem 0.5rem 0.45rem 0; vertical-align: top; border-top: 1px solid var(--p-surface-200); }
+.why .criterion { font-weight: 600; white-space: nowrap; }
+.why .unknown td { color: var(--p-text-muted-color); }
+.mark { display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; color: #fff; font-size: 0.8rem; font-weight: 700; }
+.mark-ok { background: var(--p-green-600); }
+.mark-bad { background: var(--p-red-600); }
+.mark-unknown { background: var(--p-surface-400); }
+.quote { color: var(--p-text-muted-color); font-style: italic; }
+.quote::before { content: "\201C"; }
+.quote::after { content: "\201D"; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem; }
 label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: var(--p-text-muted-color); }
 .block { margin-top: 0.5rem; }
