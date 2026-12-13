@@ -52,7 +52,14 @@ describe("updateBusiness", () => {
   test("writes the status and the notes, and stamps updated_at", () => {
     const now = new Date("2026-12-13T10:00:00.000Z");
     const row = updateBusiness(db, id, { crmStatus: "to_prospect", notes: "Nice linen" }, now);
-    expect(row).toEqual({ id, crmStatus: "to_prospect", notes: "Nice linen", updatedAt: now.toISOString() });
+    expect(row).toEqual({
+      id,
+      crmStatus: "to_prospect",
+      notes: "Nice linen",
+      nextFollowUp: null,
+      lastContacted: null,
+      updatedAt: now.toISOString(),
+    });
   });
 
   test("changes only the fields in the patch and leaves the rest alone", () => {

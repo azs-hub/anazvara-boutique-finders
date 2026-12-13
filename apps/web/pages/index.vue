@@ -91,12 +91,25 @@ function hideTip() {
   hideTimer = setTimeout(() => (tip.visible = false), 250);
 }
 
+// ---- Shop panel: opened through the address (/?shop=12), so a reload keeps it and Back closes it ----
+const route = useRoute();
+const openShopId = computed(() => {
+  const id = Number(route.query.shop);
+  return Number.isInteger(id) && id > 0 ? id : null;
+});
+// The panel sends plain strings; the server has already checked them, so the row takes them as they are.
+function onPanelUpdated(id: number, changes: Record<string, string | null | undefined>) {
+  setRow(id, changes as Partial<Shop>);
+}
+const closeShop = () => navigateTo({ query: { ...route.query, shop: undefined }, replace: true });
+const shopLink = (id: number) => ({ query: { ...route.query, shop: id } });
+
 // ---- Editing: status and notes are saved right away on the row (PATCH /api/businesses/:id) ----
 const STATUS_SELECT_OPTIONS = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }));
 const saveError = ref("");
 const savingIds = ref<number[]>([]);
 
-function setRow(id: number, changes: Partial<Pick<Shop, "crmStatus" | "notes">>) {
+function setRow(id: number, changes: Partial<Pick<Shop, "crmStatus" | "notes" | "lastContacted" | "nextFollowUp">>) {
   shops.value = (shops.value ?? []).map((shop) => (shop.id === id ? { ...shop, ...changes } : shop));
 }
 
@@ -162,7 +175,7 @@ const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() 
     >
       <Column field="name" header="Name" sortable style="min-width: 14rem">
         <template #body="{ data }">
-          <div class="name">{{ data.name }}</div>
+          <NuxtLink :to="shopLink(data.id)" class="name name-link">{{ data.name }}</NuxtLink>
           <div v-if="data.locality" class="sub">{{ data.locality }}</div>
         </template>
       </Column>
@@ -226,6 +239,10 @@ const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() 
       <template #empty>No shops to show.</template>
     </DataTable>
 
+    <ClientOnly>
+      <ShopPanel :shop-id="openShopId" @close="closeShop" @updated="onPanelUpdated" />
+    </ClientOnly>
+
     <div v-if="tip.visible" class="tip" :style="{ left: tip.x + 'px', top: tip.y - 2 + 'px' }" @mouseenter="keepTip" @mouseleave="hideTip">
       <span class="tip-label">{{ tip.label }}</span>
       <span class="tip-value">{{ tip.value }}</span>
@@ -240,6 +257,8 @@ const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() 
 .count { color: var(--p-text-muted-color); font-size: 0.9rem; }
 .error { color: var(--p-red-500); }
 .name { font-weight: 600; }
+.name-link { color: inherit; text-decoration: none; }
+.name-link:hover { text-decoration: underline; }
 .sub { color: var(--p-text-muted-color); font-size: 0.8rem; }
 .notes-input { width: 100%; }
 .status-select { min-width: 11rem; }
