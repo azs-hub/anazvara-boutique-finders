@@ -1,0 +1,26 @@
+{
+  "name": "@anazvara/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@anazvara/database": "workspace:*",
+    "@primeuix/themes": "2.0.3",
+    "@primevue/nuxt-module": "4.5.5",
+    "better-sqlite3": "^13.0.3",
+    "drizzle-orm": "^0.45.4",
+    "nuxt": "3.21.11",
+    "primevue": "4.5.5",
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0"
+  }
+}

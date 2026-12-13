@@ -9,6 +9,7 @@
   },
   "scripts": {
     "cli": "tsx apps/scraper/src/cli.ts",
+    "web": "pnpm --filter @anazvara/web dev",
     "db:generate": "pnpm --filter @anazvara/database db:generate",
     "db:migrate": "pnpm --filter @anazvara/database db:migrate",
     "typecheck": "tsc --noEmit",
