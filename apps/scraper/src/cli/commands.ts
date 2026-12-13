@@ -45,6 +45,7 @@ import { placesPointsForExport } from "../export/placesPoints.js";
 import { createOllamaChat, type OllamaChat } from "../enrich/ollama.js";
 import { FACT_NAMES } from "../qualify/facts.js";
 import { qualifyBusinesses } from "../qualify/run.js";
+import { checkScores, scoreBusinesses, type ScoreCheck, type ScoreSummary } from "../score/run.js";
 import { UserError } from "./errors.js";
 import { formatTable, type Row } from "./table.js";
 
@@ -612,6 +613,46 @@ export async function runQualify(ctx: CliContext, options: QualifyOptions): Prom
       }
       if (downgraded.length > 0) ctx.out(`  quote not found in the text, so unknown: ${downgraded.join(", ")}`);
     }
+    // Keep the saved scores in step with the new answers (same step as the `score` command).
+    ctx.out(`\n${scoreSummaryLine(scoreOnePlace(db, config, place))}`);
+  });
+}
+
+type CommandConfig = ReturnType<typeof loadConfig>;
+type CommandPlace = ReturnType<typeof resolvePlace>;
+
+function scoreOnePlace(db: Db, config: CommandConfig, place: CommandPlace): ScoreSummary {
+  return scoreBusinesses(db, {
+    placeKey: place.key,
+    scoring: config.app.scoring,
+    chainTerms: applicableTerms(listChainExclusions(db), countryCodeOf(config.markets, place)),
+  });
+}
+
+/** A warning for the person when the scores saved in the database no longer match today's rules; empty when they do. */
+export function staleScoreWarning(check: ScoreCheck, location: string): string[] {
+  if (check.neverScored === 0 && check.outOfDate === 0) return [];
+  const parts = [
+    ...(check.outOfDate > 0 ? [`${check.outOfDate} are out of date`] : []),
+    ...(check.neverScored > 0 ? [`${check.neverScored} were never scored`] : []),
+  ];
+  return [`Warning: of ${check.shops} shops, ${parts.join(" and ")} in the database (this CSV is up to date, the database is not). Run: pnpm cli score --location ${location}`];
+}
+
+function scoreSummaryLine(summary: ScoreSummary): string {
+  return `Scores saved for ${summary.shops} shops: A ${summary.high}, B ${summary.medium}, C ${summary.low}, to check by hand ${summary.review}, excluded ${summary.excluded}`;
+}
+
+export interface ScoreCommandOptions {
+  location: string;
+}
+
+/** Recalculates and saves score, fit, reason, flags and decision for every shop of a place. Reads saved answers only. */
+export function runScore(ctx: CliContext, options: ScoreCommandOptions): void {
+  const config = loadConfig(ctx.configDir);
+  const place = resolvePlace(config.places, options.location);
+  withDb(ctx, (db) => {
+    ctx.out(scoreSummaryLine(scoreOnePlace(db, config, place)));
   });
 }
 
@@ -655,5 +696,11 @@ export function runExportPriorities(ctx: CliContext, options: ExportOsmOptions):
     ctx.out(`A: ${count("A")}, B: ${count("B")}, C: ${count("C")}, to check by hand: ${count("To check")}`);
     ctx.out(`Left out as chains from the chain list: ${leftOut.length}${leftOut.length > 0 ? ` (${leftOut.join(", ")})` : ""}`);
     ctx.out("Shops with no way to reach them are left out too. Run `qualify` first to fill the tiers.");
+    const check = checkScores(db, {
+      placeKey: place.key,
+      scoring: config.app.scoring,
+      chainTerms: applicableTerms(listChainExclusions(db), countryCodeOf(config.markets, place)),
+    });
+    for (const line of staleScoreWarning(check, place.key)) ctx.out(line);
   });
 }

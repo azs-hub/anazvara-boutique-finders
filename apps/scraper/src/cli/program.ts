@@ -13,12 +13,14 @@ import {
   runMigrate,
   runPlaces,
   runQualify,
+  runScore,
   runSeed,
   type CliContext,
   type EvalOptions,
   type ExportOsmOptions,
   type FindOptions,
   type QualifyOptions,
+  type ScoreCommandOptions,
 } from "./commands.js";
 import { UserError } from "./errors.js";
 
@@ -84,6 +86,12 @@ export function createProgram(ctx: CliContext): Command {
     .option("--limit <n>", "ask about at most n shops (answers already saved are free)")
     .option("--business <id>", "only this business id")
     .action((options: QualifyOptions) => runQualify(ctx, options));
+
+  program
+    .command("score")
+    .description("Calculate and save the score of each shop of a place from the answers already saved (no Ollama, no network)")
+    .requiredOption("--location <place>", "place key, name or alias from config/places.json")
+    .action((options: ScoreCommandOptions) => runScore(ctx, options));
 
   program
     .command("export-priorities")
