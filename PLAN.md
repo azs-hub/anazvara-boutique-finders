@@ -103,7 +103,7 @@ Instagram: **don't scrape it** (ToS, blocks). Capture handles from websites, Map
 | LLM | `ollama` npm package with `format: <JSON schema>` (structured outputs) | Valid JSON, no regex parsing |
 | Search SDKs | `exa-js`, `@tavily/core`, plain fetch for SearXNG/Overpass/Places | |
 | Tests | `vitest` + recorded HTTP fixtures | |
-| Later UI | Next.js / React CRM in `apps/web` over the same SQLite | Tech spec §1, §5.7 |
+| Later UI | Nuxt 3 + PrimeVue CRM in `apps/web`; Nitro server routes read the same SQLite through `@anazvara/database` | Tech spec §1, §5.7 |
 
 ### Data model
 
@@ -216,7 +216,7 @@ Each phase is reviewed and committed before the next one starts.
 - [ ] `pnpm cli eval` → recall + precision report per market.
 - [ ] Remaining commands from tech spec §5.2 as needed (`budget`, `config`, `places`, `db migrate`, `worker`).
 
-### Phase 7 — Next.js CRM
+### Phase 7 — Nuxt CRM
 - [ ] `apps/web`: prospect list, detail with evidence, statuses, notes, dashboard, jobs (worker in `apps/scraper`).
 
 ### Ongoing
@@ -229,7 +229,7 @@ pnpm workspace since Phase 1.5. Each package has `src/` and `test/`.
 ```
 apps/
   scraper/                   # @anazvara/scraper: cli.ts, cli/, providers/ (+ budget.ts); later discover/, resolve/, enrich/, qualify/, export/
-  web/                       # Next.js CRM (Phase 7)
+  web/                       # Nuxt 3 + PrimeVue CRM (Phase 7)
 packages/
   database/                  # @anazvara/database: Drizzle schema, client, runs; drizzle/ migrations, drizzle.config.ts
   shared/                    # @anazvara/shared: config schemas, loader, places, provider statuses, repo paths
