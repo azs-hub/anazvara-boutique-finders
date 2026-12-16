@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NOT_REVIEWED, STATUS_LABELS } from "../utils/labels";
 useHead({ title: "Stockist Finder" });
 const { data: shops, status, error } = await useFetch("/api/businesses");
 
@@ -13,18 +14,6 @@ function fitTag(fit: string | null, decision: string | null): { label: string; s
   return { label: "-", severity: "secondary" };
 }
 
-// An empty crm_status means "not reviewed yet" (Notion decision, 2026-12-12).
-const STATUS_LABELS: Record<string, string> = {
-  to_prospect: "Validated",
-  contacted: "Contacted",
-  followed_up: "Followed up",
-  qualified: "Qualified",
-  in_discussion: "In discussion",
-  offer_sent: "Offer sent",
-  to_recontact: "To recontact",
-  lost: "Lost",
-  invalid: "Rejected",
-};
 function statusTag(status: string | null): { label: string; severity: Severity } {
   if (!status) return { label: "Not reviewed", severity: "secondary" };
   const severity: Severity =
@@ -36,7 +25,6 @@ function statusTag(status: string | null): { label: string; severity: Severity }
 type Shop = NonNullable<typeof shops.value>[number];
 
 const TIER_OPTIONS = ["A", "B", "C", "To check"];
-const NOT_REVIEWED = "Not reviewed";
 const STATUS_OPTIONS = [NOT_REVIEWED, ...Object.values(STATUS_LABELS)];
 const CONTACTED_OPTIONS = [
   { label: "Contacted", value: true },
@@ -154,6 +142,7 @@ const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() 
       <span v-else class="count">
         {{ visibleShops.length }} of {{ shops?.length ?? 0 }} shops ({{ status }}), chains and shops without contact hidden
       </span>
+      <Button as="a" href="/api/export" download label="Export Excel" severity="secondary" class="export" />
     </header>
 
     <Message v-if="saveError" severity="error" closable class="save-error" @close="saveError = ''">{{ saveError }}</Message>
@@ -262,6 +251,7 @@ const cityLabel = (city: string | null) => (city ? city.charAt(0).toUpperCase() 
 .page { max-width: 90rem; margin: 0 auto; padding: 1.5rem; }
 .head { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 1rem; }
 .head h1 { margin: 0; font-size: 1.5rem; }
+.export { margin-left: auto; text-decoration: none; }
 .count { color: var(--p-text-muted-color); font-size: 0.9rem; }
 .error { color: var(--p-red-500); }
 .name { font-weight: 600; }
